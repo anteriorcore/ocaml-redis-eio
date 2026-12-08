@@ -67,6 +67,8 @@ let run env sw =
   serve ~sw target
     ( [ hello
       ; (["GET"; "foo"], "_\r\n")
+      ; ( ["DEL"; "foo"; a]
+        , "-CROSSSLOT Keys in request don't hash to the same slot\r\n" )
       ; asking
       ; found
       ; asking
@@ -78,7 +80,7 @@ let run env sw =
   let url = Printf.sprintf "redis://127.0.0.1:%d" seed_port in
   let client = ok (Redis_eio.create ~sw ~net ~mode:Cluster ~pool_size:1 url) in
   assert (ok (Redis_eio.get client "foo") = None) ;
-  assert (Redis_eio.del client [a; "foo"] = Error Redis_eio.Error.Cross_slot) ;
+  assert (Redis_eio.del client ["foo"; a] = Error Redis_eio.Error.Cross_slot) ;
   for _ = 1 to 4 do
     assert (ok (Redis_eio.get client a) = Some "value")
   done ;

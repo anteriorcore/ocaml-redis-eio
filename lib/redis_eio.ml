@@ -65,8 +65,6 @@ let incr client key = integer client ~keys:[key] "INCR" [key]
 
 let llen client key = integer client ~keys:[key] "LLEN" [key]
 
-let invalid reason = Error (Error.Invalid_argument reason)
-
 type client_type = Normal | Master | Replica | Pubsub
 
 type client_list_filter = Type of client_type | Ids of int64 list
@@ -99,9 +97,7 @@ let client_list ?filter client =
   | _ ->
       unexpected "CLIENT LIST" "a text listing"
 
-let del client keys =
-  if keys = [] then invalid "DEL requires at least one key"
-  else integer client ~keys "DEL" keys
+let del client keys = integer client ~keys "DEL" keys
 
 let expiry name client key duration =
   let* n = integer client ~keys:[key] name [key; string_of_int duration] in
@@ -111,42 +107,38 @@ let expire client key ~seconds = expiry "EXPIRE" client key seconds
 
 let pexpire client key ~milliseconds = expiry "PEXPIRE" client key milliseconds
 
-let push name client key values =
-  if values = [] then invalid (name ^ " requires at least one element")
-  else integer client ~keys:[key] name (key :: values)
+let push name client key values = integer client ~keys:[key] name (key :: values)
 
 let lpush = push "LPUSH"
 
 let rpush = push "RPUSH"
 
 let pop_count name client key ~count =
-  if count < 0 then invalid (name ^ " count must be non-negative")
-  else
-    let* reply = command client ~keys:[key] [name; key; string_of_int count] in
-    let rec strings acc = function
-      | [] ->
-          Ok (Some (List.rev acc))
-      | Resp.Blob s :: rest ->
-          strings (s :: acc) rest
-      | _ ->
-          unexpected name "an array of blob strings"
-    in
-    match reply with
-    | Resp.Null ->
-        Ok None
-    | Resp.Array items ->
-        strings [] items
+  let* reply = command client ~keys:[key] [name; key; string_of_int count] in
+  let rec strings acc = function
+    | [] ->
+        Ok (Some (List.rev acc))
+    | Resp.Blob s :: rest ->
+        strings (s :: acc) rest
     | _ ->
-        unexpected name "an array or null"
+        unexpected name "an array of blob strings"
+  in
+  match reply with
+  | Resp.Null ->
+      Ok None
+  | Resp.Array items ->
+      strings [] items
+  | _ ->
+      unexpected name "an array or null"
 
 let lpop_count = pop_count "LPOP"
 
 let rpop_count = pop_count "RPOP"
 
 let blocking_pop name client keys ~timeout =
-  if keys = [] then invalid (name ^ " requires at least one key")
-  else if (not (Float.is_finite timeout)) || timeout < 0. then
-    invalid (name ^ " timeout must be finite and non-negative")
+  (* Redis can round a negative sub-millisecond timeout to zero (wait forever). *)
+  if timeout < 0. then
+    Error (Error.Invalid_argument (name ^ " timeout must be non-negative"))
   else
     let args = (name :: keys) @ [Printf.sprintf "%.17g" timeout] in
     let* reply = command client ~keys args in

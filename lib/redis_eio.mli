@@ -74,5 +74,6 @@ val blpop : t -> string list -> timeout:float -> (string * string) option reply
 
 val brpop : t -> string list -> timeout:float -> (string * string) option reply
 (** Blocking pops return the key and element, or [None] on Redis timeout.
-    [timeout] is in seconds. Zero waits indefinitely. Multi-key commands in
-    cluster mode require all keys to hash to one slot. *)
+    [timeout] is in seconds. Zero waits indefinitely. The client rejects
+    negative timeouts before Redis can round them up to zero. Multi-key
+    commands in cluster mode require all keys to hash to one slot. *)

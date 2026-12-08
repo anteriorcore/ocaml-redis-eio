@@ -24,14 +24,6 @@ let key_slot key =
   in
   (Crc16.string ~pos:start ~len:(stop - start) key :> int) mod slot_count
 
-let command_slot = function
-  | [] ->
-      Ok None
-  | first :: rest ->
-      let slot = key_slot first in
-      if List.for_all (fun key -> key_slot key = slot) rest then Ok (Some slot)
-      else Error Error.Cross_slot
-
 type t =
   {transport: Transport.t; slots: Transport.endpoint option Atomic.t array}
 
@@ -133,7 +125,9 @@ let parse_redirect ~source ~slot message =
       redirect_error
 
 let execute t ~keys command =
-  let* slot = command_slot keys in
+  let slot =
+    match keys with [] -> None | first :: _ -> Some (key_slot first)
+  in
   let seed = Transport.seed t.transport in
   let initial =
     match slot with
@@ -144,6 +138,8 @@ let execute t ~keys command =
   in
   let rec send ~remaining ~asking endpoint =
     match Transport.execute t.transport endpoint ~asking command with
+    | Error (Error.Server {code= "CROSSSLOT"; _}) ->
+        Error Error.Cross_slot
     | Error (Error.Server {code= ("ASK" | "MOVED") as code; message}) ->
         let* n, target = parse_redirect ~source:endpoint ~slot message in
         if remaining = 0 then Error (Error.Too_many_redirects max_redirects)

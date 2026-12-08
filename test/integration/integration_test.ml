@@ -4,6 +4,32 @@ let ok = function Ok v -> v | Error e -> failwith (R.Error.to_string e)
 
 let expect expected response = assert (ok response = expected)
 
+let test_argument_errors client key =
+  let expect_server_error = function
+    | Error (R.Error.Server {code= "ERR"; _}) ->
+        ()
+    | _ ->
+        failwith "expected Redis to reject the command arguments"
+  in
+  expect_server_error (R.del client []) ;
+  List.iter
+    (fun push -> expect_server_error (push client key []))
+    [R.lpush; R.rpush] ;
+  List.iter
+    (fun pop -> expect_server_error (pop client key ~count:(-1)))
+    [R.lpop_count; R.rpop_count] ;
+  List.iter
+    (fun pop ->
+      expect_server_error (pop client [] ~timeout:0.) ;
+      expect_server_error (pop client [key] ~timeout:Float.nan) ;
+      expect_server_error (pop client [key] ~timeout:Float.infinity) ;
+      match pop client [key] ~timeout:(-0.0005) with
+      | Error (R.Error.Invalid_argument _) ->
+          ()
+      | _ ->
+          failwith "expected local rejection of negative timeout" )
+    [R.blpop; R.brpop]
+
 let test_client_list client =
   let has_client listing =
     String.split_on_char '\n' listing
@@ -72,6 +98,7 @@ let live_commands url env sw =
       expect "PONG" (R.ping client) ;
       expect value (R.ping ~message:value client) ;
       test_client_list client ;
+      test_argument_errors client key ;
       expect None (R.get client key) ;
       expect () (R.set client key value) ;
       expect (Some value) (R.get client key) ;
