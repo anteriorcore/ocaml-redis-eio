@@ -45,7 +45,7 @@ dune runtest
 `dune runtest` runs only the unit tests. To run the integration tests, pass the URL of a disposable Redis instance.
 
 ```sh
-dune exec test/integration/main.exe -- redis://localhost:6379
+dune exec test/integration/integration_test.exe -- redis://localhost:6379
 ```
 
 To start a local redis server, run:
