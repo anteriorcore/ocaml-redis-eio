@@ -9,12 +9,11 @@ type t =
   | Too_many_redirects of int
 
 let split reply =
-  match String.index_opt reply ' ' with
+  match String.split_first ~sep:" " reply with
   | None ->
       (reply, "")
-  | Some i ->
-      ( String.sub reply 0 i
-      , String.sub reply (i + 1) (String.length reply - i - 1) )
+  | Some x ->
+      x
 
 let%test "split foo bar" = split "foo bar" = ("foo", "bar")
 
