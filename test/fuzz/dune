@@ -1,0 +1,9 @@
+(test
+ (name codec_properties)
+ (libraries redis-eio eio qcheck-core.runner)
+ (action (run %{test} --seed 424242)))
+
+(rule
+ (alias fuzz)
+ (deps (universe))
+ (action (run %{exe:codec_properties.exe} --long)))

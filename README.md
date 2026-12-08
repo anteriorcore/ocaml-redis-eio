@@ -38,7 +38,19 @@ dune build @install
 dune runtest
 ```
 
-`dune runtest` runs only the unit tests. To run the integration tests, pass the URL of a disposable Redis instance.
+`dune runtest` runs the unit tests, including 200 fixed-seed cases per RESP3 codec property. For 10,000 cases per property with a fresh seed, run the fuzz suite.
+
+```sh
+dune build @fuzz
+```
+
+To replay a long run, replace `12345` with the seed printed by QCheck.
+
+```sh
+dune exec test/fuzz/codec_properties.exe -- --long --seed 12345
+```
+
+To run the integration tests, pass the URL of a disposable Redis instance.
 
 ```sh
 dune exec test/integration/integration_test.exe -- redis://localhost:6379
