@@ -1,0 +1,17 @@
+(test
+ (name my_test)
+ (libraries
+  ; keep-sorted start
+  alcotest
+  core
+  core_unix
+  eio.mock
+  my_lib
+  ; keep-sorted end
+  )
+ (preprocess
+  (pps ppx_let)))
+
+(cram
+ (deps
+  %{bin:my-app}))

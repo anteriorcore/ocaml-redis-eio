@@ -1,0 +1,10 @@
+(library
+ (name my_lib)
+ (libraries
+  ; keep-sorted start
+  core
+  eio_main
+  ; keep-sorted end
+  )
+ (preprocess
+  (pps ppx_jane)))
