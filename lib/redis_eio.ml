@@ -113,20 +113,13 @@ let parse_client_list listing =
   let exception Invalid_listing of string in
   let invalid message = raise (Invalid_listing message) in
   let parse_line line =
-    let fields = Hashtbl.create 40 in
-    let add token =
-      if token <> "" then
-        match String.index_opt token '=' with
-        | None | Some 0 ->
-            invalid "expected a key=value field"
-        | Some i ->
-            let key = String.sub token 0 i in
-            let value =
-              String.sub token (i + 1) (String.length token - i - 1)
-            in
-            Hashtbl.replace fields key value
+    let fields =
+      match Text_fields.parse line with
+      | Ok fields ->
+          fields
+      | Error message ->
+          invalid message
     in
-    String.split_on_char ' ' line |> List.iter add ;
     let optional = Hashtbl.find_opt fields in
     let required key =
       match optional key with
