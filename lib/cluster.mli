@@ -5,3 +5,5 @@ val create : Endpoint.config -> Endpoint.address -> (t, Error.t) result
 
 val execute : t -> keys:string list -> string list -> (Resp.t, Error.t) result
 (** Route a command using the keys in the order they appear in the command. *)
+
+val node_of_key : t -> string -> (Endpoint.t, Error.t) result

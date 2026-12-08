@@ -149,6 +149,14 @@ let parse_redirect ~source ~slot message =
   | _ ->
       redirect_error
 
+let node_of_key t key =
+  let n = key_slot key in
+  match Atomic.get t.slots.(n) with
+  | None ->
+      Error (Error.Slot_not_covered key)
+  | Some x ->
+      Ok x
+
 let execute t ~keys command =
   let slot =
     match keys with [] -> None | first :: _ -> Some (key_slot first)

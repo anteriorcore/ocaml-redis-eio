@@ -5,6 +5,7 @@ type t =
   | Tls of string
   | Protocol of string
   | Server of {code: string; message: string}
+  | Slot_not_covered of string
   | Cross_slot
   | Too_many_redirects of int
 
