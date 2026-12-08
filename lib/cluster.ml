@@ -25,14 +25,28 @@ let key_slot key =
   (Crc16.string ~pos:start ~len:(stop - start) key :> int) mod slot_count
 
 type t =
-  {transport: Transport.t; slots: Transport.endpoint option Atomic.t array}
+  { seed: Endpoint.t
+  ; config: Endpoint.config
+  ; endpoints: (Endpoint.address, Endpoint.t) Hashtbl.t
+  ; mutex: Eio.Mutex.t
+  ; slots: Endpoint.t option Atomic.t array }
+
+let endpoint_for t address =
+  Eio.Mutex.use_rw ~protect:true t.mutex (fun () ->
+      match Hashtbl.find_opt t.endpoints address with
+      | Some endpoint ->
+          endpoint
+      | None ->
+          let endpoint = Endpoint.create t.config address in
+          Hashtbl.add t.endpoints address endpoint ;
+          endpoint )
 
 let topology_error message =
   Error (Error.Protocol ("invalid CLUSTER SLOTS response: " ^ message))
 
 let node_host ~source = function
   | Resp.Null | Resp.Simple "" | Resp.Blob "" ->
-      Ok source.Transport.host
+      Ok source.Endpoint.host
   | Resp.Blob "?" | Resp.Simple "?" ->
       topology_error "unknown primary endpoint"
   | Resp.Blob host | Resp.Simple host ->
@@ -40,11 +54,11 @@ let node_host ~source = function
   | _ ->
       topology_error "expected a primary hostname"
 
-let load_slots ~source ranges =
-  let slots = Array.init slot_count (fun _ -> Atomic.make None) in
+let load_slots t ranges =
+  let source = Endpoint.address t.seed in
   let rec add_ranges = function
     | [] ->
-        Ok slots
+        Ok ()
     | Resp.Array
         ( Resp.Integer first
         :: Resp.Integer last
@@ -55,14 +69,16 @@ let load_slots ~source ranges =
            && last < Int64.of_int slot_count
            && port > 0L && port <= 65535L ->
         let* host = node_host ~source host in
-        let owner = Some {Transport.host; port= Int64.to_int port} in
+        let owner =
+          Some (endpoint_for t {Endpoint.host; port= Int64.to_int port})
+        in
         let stop = Int64.to_int last in
         let rec fill i =
           if i > stop then add_ranges rest
-          else if Atomic.get slots.(i) <> None then
+          else if Option.is_some (Atomic.get t.slots.(i)) then
             topology_error "overlapping slot ranges"
           else (
-            Atomic.set slots.(i) owner ;
+            Atomic.set t.slots.(i) owner ;
             fill (i + 1) )
         in
         fill (Int64.to_int first)
@@ -71,13 +87,22 @@ let load_slots ~source ranges =
   in
   add_ranges ranges
 
-let create transport =
-  let source = Transport.seed transport in
-  let* reply = Transport.execute transport source ["CLUSTER"; "SLOTS"] in
+let create config address =
+  let seed = Endpoint.create config address in
+  let* reply = Endpoint.execute seed ["CLUSTER"; "SLOTS"] in
   match reply with
   | Resp.Array ranges ->
-      let* slots = load_slots ~source ranges in
-      Ok {transport; slots}
+      let endpoints = Hashtbl.create 4 in
+      Hashtbl.add endpoints address seed ;
+      let t =
+        { seed
+        ; config
+        ; endpoints
+        ; mutex= Eio.Mutex.create ()
+        ; slots= Array.init slot_count (fun _ -> Atomic.make None) }
+      in
+      let* () = load_slots t ranges in
+      Ok t
   | _ ->
       topology_error "expected an array of slot ranges"
 
@@ -102,13 +127,13 @@ let redirect_target ~source address =
       | Some port when port > 0 && port <= 65535 ->
           let host = String.sub address 0 colon in
           let length = String.length host in
-          if host = "" then Ok {source with Transport.port}
+          if host = "" then Ok {source with Endpoint.port}
           else if length > 2 && host.[0] = '[' && host.[length - 1] = ']' then
-            Ok {Transport.host= String.sub host 1 (length - 2); port}
+            Ok {Endpoint.host= String.sub host 1 (length - 2); port}
           else if
             String.contains host '[' || String.contains host ']' || host = "?"
           then redirect_error
-          else Ok {Transport.host; port}
+          else Ok {Endpoint.host; port}
       | _ ->
           redirect_error )
 
@@ -117,8 +142,8 @@ let parse_redirect ~source ~slot message =
   | [raw_slot; address] -> (
     match decimal raw_slot with
     | Some n when n >= 0 && n < slot_count && (slot = None || slot = Some n) ->
-        let* endpoint = redirect_target ~source address in
-        Ok (n, endpoint)
+        let* address = redirect_target ~source address in
+        Ok (n, address)
     | _ ->
         redirect_error )
   | _ ->
@@ -128,24 +153,26 @@ let execute t ~keys command =
   let slot =
     match keys with [] -> None | first :: _ -> Some (key_slot first)
   in
-  let seed = Transport.seed t.transport in
   let initial =
     match slot with
     | None ->
-        seed
+        t.seed
     | Some n ->
-        Option.value ~default:seed (Atomic.get t.slots.(n))
+        Option.value ~default:t.seed (Atomic.get t.slots.(n))
   in
   let rec send ~remaining ~asking endpoint =
-    match Transport.execute t.transport endpoint ~asking command with
+    match Endpoint.execute endpoint ~asking command with
     | Error (Error.Server {code= "CROSSSLOT"; _}) ->
         Error Error.Cross_slot
     | Error (Error.Server {code= ("ASK" | "MOVED") as code; message}) ->
-        let* n, target = parse_redirect ~source:endpoint ~slot message in
+        let* n, address =
+          parse_redirect ~source:(Endpoint.address endpoint) ~slot message
+        in
         if remaining = 0 then Error (Error.Too_many_redirects max_redirects)
-        else (
+        else
+          let target = endpoint_for t address in
           if code = "MOVED" then Atomic.set t.slots.(n) (Some target) ;
-          send ~remaining:(remaining - 1) ~asking:(code = "ASK") target )
+          send ~remaining:(remaining - 1) ~asking:(code = "ASK") target
     | result ->
         result
   in

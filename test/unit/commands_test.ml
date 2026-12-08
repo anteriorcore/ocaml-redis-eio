@@ -130,12 +130,12 @@ let pool_test env sw =
       expect "PONG" (R.ping client) )
 
 let url_tests ~sw ~net =
-  let module Transport = Redis_eio__Transport in
+  let module Endpoint = Redis_eio__Endpoint in
   let authenticator ?ip:_ ~host:_ _ = failwith "unexpected TLS handshake" in
   List.iter
     (fun (url, host, port) ->
-      match Transport.create ~sw ~net ~authenticator url with
-      | Ok t when Transport.seed t = {Transport.host; port} ->
+      match Endpoint.config_of_url ~sw ~net ~authenticator url with
+      | Ok (_, address) when address = {Endpoint.host; port} ->
           ()
       | _ ->
           failwith ("incorrect seed for " ^ url) )

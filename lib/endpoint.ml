@@ -1,17 +1,18 @@
-type endpoint = {host: string; port: int}
+type address = {host: string; port: int}
 
 type flow = [Eio.Flow.two_way_ty | Eio.Resource.close_ty] Eio.Resource.t
 
 type connection = {flow: flow; reader: Eio.Buf_read.t}
 
-type t =
-  { seed: endpoint
-  ; connect: endpoint -> (connection, Error.t) result
-  ; pool_size: int
-  ; pools: (endpoint, connection option ref Eio.Pool.t) Hashtbl.t
-  ; mutex: Eio.Mutex.t }
+type config =
+  {connect_to: address -> (connection, Error.t) result; pool_size: int}
 
-let seed t = t.seed
+type t =
+  { address: address
+  ; connect: unit -> (connection, Error.t) result
+  ; pool: connection option ref Eio.Pool.t }
+
+let address t = t.address
 
 let ( let* ) = Result.bind
 
@@ -75,15 +76,15 @@ let tls_config authenticator =
       in
       tls_result (Tls.Config.client ~authenticator ()) )
 
-let open_tcp ~sw ~net endpoint =
+let open_tcp ~sw ~net address =
   let addresses =
     Eio.Net.getaddrinfo_stream
-      ~service:(string_of_int endpoint.port)
-      net endpoint.host
+      ~service:(string_of_int address.port)
+      net address.host
   in
   let rec connect = function
     | [] ->
-        Error (Error.Connection ("no TCP address for " ^ endpoint.host))
+        Error (Error.Connection ("no TCP address for " ^ address.host))
     | addr :: rest -> (
       match
         guard network_error (fun () -> Ok (Eio.Net.connect ~sw net addr))
@@ -132,8 +133,8 @@ let hello conn =
   | _ ->
       Error (Error.Protocol "HELLO 3 did not confirm RESP3")
 
-let open_connection ~sw ~net tls endpoint =
-  let* socket = open_tcp ~sw ~net endpoint in
+let open_connection ~sw ~net tls address =
+  let* socket = open_tcp ~sw ~net address in
   let keep = ref false in
   Fun.protect
     ~finally:(fun () -> if not !keep then Eio.Resource.close socket)
@@ -143,37 +144,27 @@ let open_connection ~sw ~net tls endpoint =
         | None ->
             Ok (socket :> flow)
         | Some config ->
-            secure_flow config endpoint.host socket
+            secure_flow config address.host socket
       in
       let reader = Eio.Buf_read.of_flow ~max_size:65536 flow in
       let* conn = hello {flow; reader} in
       keep := true ;
       Ok conn )
 
-let create ~sw ~net ?(pool_size = 8) ?authenticator url =
+let config_of_url ~sw ~net ?(pool_size = 8) ?authenticator url =
   if pool_size <= 0 then
     Error (Error.Invalid_argument "pool_size must be positive")
   else
-    let* tls, seed = parse_url url in
+    let* tls, address = parse_url url in
     let* config =
       if tls then Result.map Option.some (tls_config authenticator) else Ok None
     in
-    Ok
-      { seed
-      ; connect= open_connection ~sw ~net config
-      ; pool_size
-      ; pools= Hashtbl.create 4
-      ; mutex= Eio.Mutex.create () }
+    Ok ({connect_to= open_connection ~sw ~net config; pool_size}, address)
 
-let pool_for t node =
-  Eio.Mutex.use_rw ~protect:true t.mutex (fun () ->
-      match Hashtbl.find_opt t.pools node with
-      | Some pool ->
-          pool
-      | None ->
-          let pool = Eio.Pool.create t.pool_size (fun () -> ref None) in
-          Hashtbl.add t.pools node pool ;
-          pool )
+let create config address =
+  { address
+  ; connect= (fun () -> config.connect_to address)
+  ; pool= Eio.Pool.create config.pool_size (fun () -> ref None) }
 
 let send conn ~asking args =
   let* () =
@@ -188,11 +179,11 @@ let send conn ~asking args =
   in
   exchange conn args
 
-let execute t node ?(asking = false) args =
+let execute t ?(asking = false) args =
   guard network_error (fun () ->
-      Eio.Pool.use (pool_for t node) (fun slot ->
+      Eio.Pool.use t.pool (fun slot ->
           let* conn =
-            match !slot with Some c -> Ok c | None -> t.connect node
+            match !slot with Some c -> Ok c | None -> t.connect ()
           in
           (* A partially written request or unread response makes reuse unsafe.
              Restore the socket only after consuming a complete command reply. *)

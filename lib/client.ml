@@ -1,1 +1,1 @@
-type t = Standalone of Transport.t | Clustered of Cluster.t
+type t = Standalone of Endpoint.t | Clustered of Cluster.t

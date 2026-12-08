@@ -5,7 +5,7 @@ let ( let* ) = Result.bind
 let command client ~keys args =
   match client with
   | Client.Standalone t ->
-      Transport.execute t (Transport.seed t) args
+      Endpoint.execute t args
   | Client.Clustered t ->
       Cluster.execute t ~keys args
 
