@@ -42,8 +42,8 @@ dune build @install
 dune runtest
 ```
 
-To exercise every command against a disposable Redis instance, pass its URL to the live command test.
+Pass a disposable Redis instance's URL to the test runner to run the self-contained suite and then exercise every command against Redis.
 
 ```sh
-dune exec test/commands_test.exe -- redis://localhost:6379
+dune exec test/main.exe -- redis://localhost:6379
 ```

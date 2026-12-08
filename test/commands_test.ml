@@ -76,7 +76,7 @@ let pool_test env sw =
           failwith "expected lost connection" ) ;
       expect "PONG" (R.ping client) )
 
-let live_commands env sw url =
+let live_commands url env sw =
   let client =
     ok (R.create ~sw ~net:(Eio.Stdenv.net env) ~mode:Direct ~pool_size:2 url)
   in
@@ -148,15 +148,6 @@ let url_tests ~sw ~net =
     ; "redis://host?db=1"
     ; "redis://host#fragment" ]
 
-let () =
-  Eio_main.run (fun env ->
-      Eio.Time.with_timeout_exn (Eio.Stdenv.clock env) 10. (fun () ->
-          Eio.Switch.run (fun sw ->
-              url_tests ~sw ~net:(Eio.Stdenv.net env) ;
-              match Array.to_list Sys.argv with
-              | [_] ->
-                  pool_test env sw
-              | [_; url] ->
-                  live_commands env sw url
-              | _ ->
-                  failwith "expected zero arguments or a disposable Redis URL" ) ) )
+let run env sw =
+  url_tests ~sw ~net:(Eio.Stdenv.net env) ;
+  pool_test env sw

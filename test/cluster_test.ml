@@ -38,7 +38,7 @@ let ok = function
   | Error e ->
       failwith (Redis_eio.Error.to_string e)
 
-let test env sw =
+let run env sw =
   let net = Eio.Stdenv.net env in
   let seed, seed_port = listen ~sw net in
   let target, target_port = listen ~sw net in
@@ -84,8 +84,3 @@ let test env sw =
   done ;
   assert (ok (Redis_eio.del client [a; b]) = 2L) ;
   assert (Redis_eio.get client a = Error (Redis_eio.Error.Too_many_redirects 5))
-
-let () =
-  Eio_main.run (fun env ->
-      Eio.Time.with_timeout_exn (Eio.Stdenv.clock env) 10. (fun () ->
-          Eio.Switch.run (test env) ) )

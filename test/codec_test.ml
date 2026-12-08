@@ -1,6 +1,6 @@
 module Resp = Redis_eio__Resp
 
-let () =
+let run () =
   let payload = "\r\n\000\255" in
   assert (
     Resp.encode ["SET"; ""; payload]
