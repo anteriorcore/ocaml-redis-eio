@@ -38,6 +38,35 @@ let test_client_list client =
   assert (has_client (ok (R.client_list ~filter:(Type Normal) client))) ;
   expect [] (R.client_list ~filter:(Ids [Int64.max_int]) client)
 
+let test_pop_wait_and_wake clock client command pop key value =
+  expect 0L (R.llen client key) ;
+  (* CLIENT LIST is local to the node on which the pop blocks. *)
+  let control = R.Standalone (ok (R.node_of_key client key)) in
+  let blocked_ids () =
+    ok (R.client_list control)
+    |> List.filter_map (fun (c : R.client_info) ->
+        if c.cmd = command && String.contains c.flags 'b' then Some c.id
+        else None )
+  in
+  let already_blocked = blocked_ids () in
+  let rec wait_for_block () =
+    if List.for_all (fun id -> List.mem id already_blocked) (blocked_ids ())
+    then ( Eio.Time.sleep clock 0.5 ; wait_for_block () )
+  in
+  let within_deadline message f =
+    try Eio.Time.with_timeout_exn clock 5. f
+    with Eio.Time.Timeout -> failwith (command ^ " " ^ message)
+  in
+  Eio.Switch.run (fun sw ->
+      let finished, finish = Eio.Promise.create () in
+      Eio.Fiber.fork ~sw (fun () ->
+          expect (Some (key, value)) (pop client [key] ~timeout:0.) ;
+          Eio.Promise.resolve finish () ) ;
+      within_deadline "never appeared blocked" wait_for_block ;
+      expect 1L (R.rpush control key [value]) ;
+      within_deadline "did not return after RPUSH" (fun () ->
+          Eio.Promise.await finished ) )
+
 let test_blocking_pop client pop a b c ~from_b ~from_a =
   expect 2L (R.rpush client a ["1"; "2"]) ;
   expect 2L (R.rpush client b ["3"; "4"]) ;
@@ -113,10 +142,9 @@ let live_commands ~mode url env sw =
       expect (Some "d") (R.rpop client list) ;
       expect (Some ["c"; "b"]) (R.rpop_count client list ~count:2) ;
       expect None (R.lpop_count client list ~count:1) ;
-      Eio.Fiber.both
-        (fun () ->
-          expect (Some (list, value)) (R.blpop client [key; list] ~timeout:2.) )
-        (fun () -> expect 1L (R.rpush client list [value])) ;
+      let clock = Eio.Stdenv.clock env in
+      test_pop_wait_and_wake clock client "blpop" R.blpop list value ;
+      test_pop_wait_and_wake clock client "brpop" R.brpop list value ;
       expect None (R.brpop client [list] ~timeout:0.05) ;
       expect 1L (R.rpush client list ["x"]) ;
       expect (Some (list, "x")) (R.brpop client [list] ~timeout:0.) ;
