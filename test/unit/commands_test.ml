@@ -29,7 +29,7 @@ let check_client_listing = function
   | _ ->
       failwith "expected two clients in server order"
 
-let pool_test env sw =
+let run env sw =
   let net = Eio.Stdenv.net env in
   let listen =
     Eio.Net.listen net ~sw ~backlog:5 (`Tcp (Eio.Net.Ipaddr.V4.loopback, 0))
@@ -128,37 +128,3 @@ let pool_test env sw =
       | _ ->
           failwith "expected lost connection" ) ;
       expect "PONG" (R.ping client) )
-
-let url_tests ~sw ~net =
-  let module Endpoint = Redis_eio__Endpoint in
-  let authenticator ?ip:_ ~host:_ _ = failwith "unexpected TLS handshake" in
-  List.iter
-    (fun (url, host, port) ->
-      match Endpoint.config_of_url ~sw ~net ~authenticator url with
-      | Ok (_, address) when address = {Endpoint.host; port} ->
-          ()
-      | _ ->
-          failwith ("incorrect seed for " ^ url) )
-    [ ("redis://localhost", "localhost", 6379)
-    ; ("redis://localhost:", "localhost", 6379)
-    ; ("redis://127.0.0.1:1234", "127.0.0.1", 1234)
-    ; ("rediss://[2001:db8::1]:65535/", "2001:db8::1", 65535) ] ;
-  List.iter
-    (fun url ->
-      match R.create ~net ~sw ~mode:Direct url with
-      | Error (R.Error.Invalid_url _) ->
-          ()
-      | _ ->
-          failwith (Printf.sprintf "expected invalid URL: %S" url) )
-    [ "http://localhost"
-    ; "redis://"
-    ; "redis://localhost:0"
-    ; "redis://localhost:65536"
-    ; "redis://host/db"
-    ; "redis://user@host"
-    ; "redis://host?db=1"
-    ; "redis://host#fragment" ]
-
-let run env sw =
-  url_tests ~sw ~net:(Eio.Stdenv.net env) ;
-  pool_test env sw

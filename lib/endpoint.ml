@@ -61,6 +61,76 @@ let parse_url url =
   then invalid_url "expected only a hostname and optional port"
   else Ok (tls, {host; port})
 
+let%test "redis://localhost" =
+  parse_url "redis://localhost" = Ok (false, {host= "localhost"; port= 6379})
+
+let%test "redis://localhost:" =
+  parse_url "redis://localhost:" = Ok (false, {host= "localhost"; port= 6379})
+
+let%test "redis://127.0.0.1:1234" =
+  parse_url "redis://127.0.0.1:1234"
+  = Ok (false, {host= "127.0.0.1"; port= 1234})
+
+let%test "rediss://[2001:db8::1]:65535/" =
+  parse_url "rediss://[2001:db8::1]:65535/"
+  = Ok (true, {host= "2001:db8::1"; port= 65535})
+
+let%test "http://localhost" =
+  match parse_url "http://localhost" with
+  | Error (Error.Invalid_url _) ->
+      true
+  | _ ->
+      false
+
+let%test "redis://" =
+  match parse_url "redis://" with
+  | Error (Error.Invalid_url _) ->
+      true
+  | _ ->
+      false
+
+let%test "redis://localhost:0" =
+  match parse_url "redis://localhost:0" with
+  | Error (Error.Invalid_url _) ->
+      true
+  | _ ->
+      false
+
+let%test "redis://localhost:65536" =
+  match parse_url "redis://localhost:65536" with
+  | Error (Error.Invalid_url _) ->
+      true
+  | _ ->
+      false
+
+let%test "redis://host/db" =
+  match parse_url "redis://host/db" with
+  | Error (Error.Invalid_url _) ->
+      true
+  | _ ->
+      false
+
+let%test "redis://user@host" =
+  match parse_url "redis://user@host" with
+  | Error (Error.Invalid_url _) ->
+      true
+  | _ ->
+      false
+
+let%test "redis://host?db=1" =
+  match parse_url "redis://host?db=1" with
+  | Error (Error.Invalid_url _) ->
+      true
+  | _ ->
+      false
+
+let%test "redis://host#fragment" =
+  match parse_url "redis://host#fragment" with
+  | Error (Error.Invalid_url _) ->
+      true
+  | _ ->
+      false
+
 let tls_config authenticator =
   guard tls_error (fun () ->
       ( try ignore (Mirage_crypto_rng.default_generator ())
