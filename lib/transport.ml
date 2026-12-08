@@ -32,67 +32,33 @@ let guard classify f =
 
 let invalid_url reason = Error (Error.Invalid_url reason)
 
-let suffix s pos = String.sub s pos (String.length s - pos)
-
-let parse_port text =
-  let decimal =
-    String.for_all (function '0' .. '9' -> true | _ -> false) text
-  in
-  match int_of_string_opt text with
-  | Some n when decimal && n > 0 && n <= 65535 ->
-      Ok n
-  | _ ->
-      invalid_url "expected a decimal TCP port between 1 and 65535"
-
 let dns_name host = Result.bind (Domain_name.of_string host) Domain_name.host
 
-let parse_authority authority =
-  if String.starts_with ~prefix:"[" authority then
-    match String.index_opt authority ']' with
-    | None ->
-        invalid_url "unterminated IPv6 address"
-    | Some i ->
-        let host = String.sub authority 1 (i - 1) in
-        let rest = suffix authority (i + 1) in
-        if Result.is_error (Ipaddr.V6.of_string host) then
-          invalid_url "invalid IPv6 address"
-        else
-          let* port =
-            if rest = "" then Ok 6379
-            else if rest.[0] = ':' then parse_port (suffix rest 1)
-            else invalid_url "expected a port after the IPv6 address"
-          in
-          Ok {host; port}
-  else
-    let* host, port =
-      match String.index_opt authority ':' with
-      | None ->
-          Ok (authority, 6379)
-      | Some i ->
-          let* port = parse_port (suffix authority (i + 1)) in
-          Ok (String.sub authority 0 i, port)
-    in
-    if
-      host = "" || host = "."
-      || Result.is_error (Ipaddr.V4.of_string host)
-         && Result.is_error (dns_name host)
-    then invalid_url "expected a DNS hostname or an IP address"
-    else Ok {host; port}
-
 let parse_url url =
-  let* tls, authority =
-    if String.starts_with ~prefix:"redis://" url then Ok (false, suffix url 8)
-    else if String.starts_with ~prefix:"rediss://" url then
-      Ok (true, suffix url 9)
-    else invalid_url "expected a redis:// or rediss:// URL"
+  let* uri =
+    try Ok (Uri.of_string url) with Failure _ -> invalid_url "invalid URI"
   in
-  let authority =
-    if String.ends_with ~suffix:"/" authority then
-      String.sub authority 0 (String.length authority - 1)
-    else authority
+  let* tls =
+    match Uri.scheme uri with
+    | Some "redis" ->
+        Ok false
+    | Some "rediss" ->
+        Ok true
+    | _ ->
+        invalid_url "expected a redis:// or rediss:// URL"
   in
-  let* endpoint = parse_authority authority in
-  Ok (tls, endpoint)
+  let host = Uri.host_with_default ~default:"" uri in
+  let port = Option.value (Uri.port uri) ~default:6379 in
+  if host = "" then invalid_url "expected a hostname"
+  else if port < 1 || port > 65535 then
+    invalid_url "expected a TCP port between 1 and 65535"
+  else if
+    Uri.userinfo uri <> None
+    || Uri.verbatim_query uri <> None
+    || Uri.fragment uri <> None
+    || not (List.mem (Uri.path uri) [""; "/"])
+  then invalid_url "expected only a hostname and optional port"
+  else Ok (tls, {host; port})
 
 let tls_config authenticator =
   guard tls_error (fun () ->

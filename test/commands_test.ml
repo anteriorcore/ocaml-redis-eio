@@ -118,22 +118,41 @@ let live_commands env sw url =
       expect 1L (R.incr client key) ;
       expect 1L (R.del client [key; list]) )
 
+let url_tests ~sw ~net =
+  let module Transport = Redis_eio__Transport in
+  let authenticator ?ip:_ ~host:_ _ = failwith "unexpected TLS handshake" in
+  List.iter
+    (fun (url, host, port) ->
+      match Transport.create ~sw ~net ~authenticator url with
+      | Ok t when Transport.seed t = {Transport.host; port} ->
+          ()
+      | _ ->
+          failwith ("incorrect seed for " ^ url) )
+    [ ("redis://localhost", "localhost", 6379)
+    ; ("redis://localhost:", "localhost", 6379)
+    ; ("redis://127.0.0.1:1234", "127.0.0.1", 1234)
+    ; ("rediss://[2001:db8::1]:65535/", "2001:db8::1", 65535) ] ;
+  List.iter
+    (fun url ->
+      match R.create ~net ~sw ~mode:Direct url with
+      | Error (R.Error.Invalid_url _) ->
+          ()
+      | _ ->
+          failwith (Printf.sprintf "expected invalid URL: %S" url) )
+    [ "http://localhost"
+    ; "redis://"
+    ; "redis://localhost:0"
+    ; "redis://localhost:65536"
+    ; "redis://host/db"
+    ; "redis://user@host"
+    ; "redis://host?db=1"
+    ; "redis://host#fragment" ]
+
 let () =
   Eio_main.run (fun env ->
       Eio.Time.with_timeout_exn (Eio.Stdenv.clock env) 10. (fun () ->
           Eio.Switch.run (fun sw ->
-              let net = Eio.Stdenv.net env in
-              List.iter
-                (fun url ->
-                  match R.create ~net ~sw ~mode:Direct url with
-                  | Error (R.Error.Invalid_url _) ->
-                      ()
-                  | _ ->
-                      failwith ("expected invalid URL: " ^ url) )
-                [ "http://localhost"
-                ; "redis://"
-                ; "redis://localhost:0"
-                ; "redis://host/db" ] ;
+              url_tests ~sw ~net:(Eio.Stdenv.net env) ;
               match Array.to_list Sys.argv with
               | [_] ->
                   pool_test env sw
