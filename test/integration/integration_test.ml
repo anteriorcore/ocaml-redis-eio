@@ -108,9 +108,7 @@ let test_delete_with_multiple_keys client a b =
   expect None (R.get client b)
 
 let live_commands ~mode url env sw =
-  let client =
-    ok (R.create ~sw ~net:(Eio.Stdenv.net env) ~mode ~pool_size:2 url)
-  in
+  let client = ok (R.create ~sw ~net:env#net ~mode ~pool_size:2 url) in
   let prefix =
     Printf.sprintf "redis-eio-test:{%08x}:"
       (Random.State.bits (Random.State.make_self_init ()))
@@ -142,7 +140,7 @@ let live_commands ~mode url env sw =
       expect (Some "d") (R.rpop client list) ;
       expect (Some ["c"; "b"]) (R.rpop_count client list ~count:2) ;
       expect None (R.lpop_count client list ~count:1) ;
-      let clock = Eio.Stdenv.clock env in
+      let clock = env#clock in
       test_pop_wait_and_wake clock client "blpop" R.blpop list value ;
       test_pop_wait_and_wake clock client "brpop" R.brpop list value ;
       expect None (R.brpop client [list] ~timeout:0.05) ;
@@ -174,7 +172,7 @@ let () =
   | Some url ->
       let mode = if !cluster then R.Cluster else R.Direct in
       Eio_main.run (fun env ->
-          Eio.Time.with_timeout_exn (Eio.Stdenv.clock env) 10. (fun () ->
+          Eio.Time.with_timeout_exn env#clock 10. (fun () ->
               Eio.Switch.run (live_commands ~mode url env) ) )
   | None ->
       Arg.usage options usage ; exit 2

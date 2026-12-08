@@ -39,7 +39,7 @@ let ok = function
       failwith (Redis_eio.Error.to_string e)
 
 let run env sw =
-  let net = Eio.Stdenv.net env in
+  let net = env#net in
   let seed, seed_port = listen ~sw net in
   let target, target_port = listen ~sw net in
   let range lo hi port =

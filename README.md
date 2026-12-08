@@ -11,7 +11,7 @@ let ( let* ) = Result.bind
 
 let run env sw =
   let* client =
-    Redis_eio.create ~sw ~net:(Eio.Stdenv.net env) ~mode:Direct
+    Redis_eio.create ~sw ~net:env#net ~mode:Direct
       "redis://localhost:6379"
   in
   let* () = Redis_eio.set client "counter" "41" in

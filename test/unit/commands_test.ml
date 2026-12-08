@@ -30,7 +30,7 @@ let check_client_listing = function
       failwith "expected two clients in server order"
 
 let run env sw =
-  let net = Eio.Stdenv.net env in
+  let net = env#net in
   let listen =
     Eio.Net.listen net ~sw ~backlog:5 (`Tcp (Eio.Net.Ipaddr.V4.loopback, 0))
   in
