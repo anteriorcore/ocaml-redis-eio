@@ -46,82 +46,84 @@ end
 
 open Types
 
-let parse_client_list listing =
-  let exception Invalid_listing of string in
-  let invalid message = raise (Invalid_listing message) in
-  let parse_line line =
-    let fields =
-      match Text_fields.parse line with
-      | Ok fields ->
-          fields
-      | Error message ->
-          invalid message
-    in
-    let optional = Hashtbl.find_opt fields in
-    let required key =
-      match optional key with
-      | Some value ->
-          value
-      | None ->
-          invalid ("missing field " ^ key)
-    in
-    let number key value =
-      match Resp.int64_of_decimal value with
-      | Some n ->
-          n
-      | None ->
-          invalid ("invalid integer in field " ^ key)
-    in
-    let int64 key = number key (required key) in
-    let optional_int64 key = Option.map (number key) (optional key) in
-    (* Redis 8.8 emits avg-pipeline-len-* for the documented parse-batch-* counters. *)
-    let batch_counter key wire_key =
-      match optional_int64 key with
-      | Some _ as value ->
-          value
-      | None ->
-          optional_int64 wire_key
-    in
-    { id= int64 "id"
-    ; addr= required "addr"
-    ; fd= int64 "fd"
-    ; name= required "name"
-    ; age= int64 "age"
-    ; idle= int64 "idle"
-    ; flags= required "flags"
-    ; db= int64 "db"
-    ; sub= int64 "sub"
-    ; psub= int64 "psub"
-    ; multi= int64 "multi"
-    ; qbuf= int64 "qbuf"
-    ; qbuf_free= int64 "qbuf-free"
-    ; obl= int64 "obl"
-    ; oll= int64 "oll"
-    ; omem= int64 "omem"
-    ; events= required "events"
-    ; cmd= required "cmd"
-    ; user= optional "user"
-    ; argv_mem= optional_int64 "argv-mem"
-    ; tot_mem= optional_int64 "tot-mem"
-    ; laddr= optional "laddr"
-    ; redir= optional_int64 "redir"
-    ; resp= optional_int64 "resp"
-    ; multi_mem= optional_int64 "multi-mem"
-    ; rbs= optional_int64 "rbs"
-    ; rbp= optional_int64 "rbp"
-    ; ssub= optional_int64 "ssub"
-    ; lib_name= optional "lib-name"
-    ; lib_ver= optional "lib-ver"
-    ; watch= optional_int64 "watch"
-    ; io_thread= optional_int64 "io-thread"
-    ; tot_net_in= optional_int64 "tot-net-in"
-    ; tot_net_out= optional_int64 "tot-net-out"
-    ; tot_cmds= optional_int64 "tot-cmds"
-    ; read_events= optional_int64 "read-events"
-    ; parse_batch_cmd_sum=
-        batch_counter "parse-batch-cmd-sum" "avg-pipeline-len-sum"
-    ; parse_batch_cnt= batch_counter "parse-batch-cnt" "avg-pipeline-len-cnt" }
+exception Invalid_listing of string
+
+let invalid message = raise (Invalid_listing message)
+
+let parse_line line =
+  let fields =
+    match Text_fields.parse line with
+    | Ok fields ->
+        fields
+    | Error message ->
+        invalid message
   in
+  let optional = Hashtbl.find_opt fields in
+  let required key =
+    match optional key with
+    | Some value ->
+        value
+    | None ->
+        invalid ("missing field " ^ key)
+  in
+  let number key value =
+    match Resp.int64_of_decimal value with
+    | Some n ->
+        n
+    | None ->
+        invalid ("invalid integer in field " ^ key)
+  in
+  let int64 key = number key (required key) in
+  let optional_int64 key = Option.map (number key) (optional key) in
+  (* Redis 8.8 emits avg-pipeline-len-* for the documented parse-batch-* counters. *)
+  let batch_counter key wire_key =
+    match optional_int64 key with
+    | Some _ as value ->
+        value
+    | None ->
+        optional_int64 wire_key
+  in
+  { id= int64 "id"
+  ; addr= required "addr"
+  ; fd= int64 "fd"
+  ; name= required "name"
+  ; age= int64 "age"
+  ; idle= int64 "idle"
+  ; flags= required "flags"
+  ; db= int64 "db"
+  ; sub= int64 "sub"
+  ; psub= int64 "psub"
+  ; multi= int64 "multi"
+  ; qbuf= int64 "qbuf"
+  ; qbuf_free= int64 "qbuf-free"
+  ; obl= int64 "obl"
+  ; oll= int64 "oll"
+  ; omem= int64 "omem"
+  ; events= required "events"
+  ; cmd= required "cmd"
+  ; user= optional "user"
+  ; argv_mem= optional_int64 "argv-mem"
+  ; tot_mem= optional_int64 "tot-mem"
+  ; laddr= optional "laddr"
+  ; redir= optional_int64 "redir"
+  ; resp= optional_int64 "resp"
+  ; multi_mem= optional_int64 "multi-mem"
+  ; rbs= optional_int64 "rbs"
+  ; rbp= optional_int64 "rbp"
+  ; ssub= optional_int64 "ssub"
+  ; lib_name= optional "lib-name"
+  ; lib_ver= optional "lib-ver"
+  ; watch= optional_int64 "watch"
+  ; io_thread= optional_int64 "io-thread"
+  ; tot_net_in= optional_int64 "tot-net-in"
+  ; tot_net_out= optional_int64 "tot-net-out"
+  ; tot_cmds= optional_int64 "tot-cmds"
+  ; read_events= optional_int64 "read-events"
+  ; parse_batch_cmd_sum=
+      batch_counter "parse-batch-cmd-sum" "avg-pipeline-len-sum"
+  ; parse_batch_cnt= batch_counter "parse-batch-cnt" "avg-pipeline-len-cnt" }
+
+let parse_client_list listing =
   try
     Ok
       ( String.split_on_char '\n' listing
