@@ -51,6 +51,8 @@ testers.runNixOSTest {
   testScript = ''
     start_all()
     redis.wait_for_unit("multi-user.target")
+    tester.wait_for_unit("multi-user.target")
+
     tester.succeed("redis-eio-integration-test redis://redis:6379")
     tester.succeed("redis-eio-integration-test rediss://${certs.domain}:${toString tlsPort}")
   '';
