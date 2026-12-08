@@ -1,3 +1,5 @@
+open Redis_eio_private
+
 module Types = struct
   type client_type = Normal | Master | Replica | Pubsub
 

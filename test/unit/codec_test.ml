@@ -1,4 +1,4 @@
-module Resp = Redis_eio__Resp
+module Resp = Redis_eio_private.Resp
 
 let run () =
   let payload = "\r\n\000\255" in

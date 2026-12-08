@@ -1,3 +1,5 @@
+open Redis_eio_private
+
 type t
 
 val create : Endpoint.config -> Endpoint.address -> (t, Error.t) result

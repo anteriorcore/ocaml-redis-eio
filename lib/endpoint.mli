@@ -1,3 +1,5 @@
+open Redis_eio_private
+
 type t
 
 type address = {host: string; port: int}

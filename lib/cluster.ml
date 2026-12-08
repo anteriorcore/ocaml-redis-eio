@@ -1,3 +1,5 @@
+open Redis_eio_private
+
 let ( let* ) = Result.bind
 
 let slot_count = 16384

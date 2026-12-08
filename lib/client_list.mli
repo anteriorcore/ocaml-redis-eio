@@ -1,3 +1,5 @@
+open Redis_eio_private
+
 module Types : sig
   type client_type = Normal | Master | Replica | Pubsub
 

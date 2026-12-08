@@ -1,3 +1,5 @@
+open Redis_eio_private
+
 type 'a reply = ('a, Error.t) result
 
 let ( let* ) = Result.bind

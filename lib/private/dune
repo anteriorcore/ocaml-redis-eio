@@ -1,0 +1,4 @@
+(library
+ (name redis_eio_private)
+ (package redis-eio)
+ (libraries eio))

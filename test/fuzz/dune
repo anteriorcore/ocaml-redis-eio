@@ -1,6 +1,6 @@
 (test
  (name codec_properties)
- (libraries redis-eio eio qcheck-core.runner)
+ (libraries redis_eio_private eio qcheck-core.runner)
  (action (run %{test} --seed 424242)))
 
 (rule

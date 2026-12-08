@@ -1,4 +1,4 @@
-module Resp = Redis_eio__Resp
+module Resp = Redis_eio_private.Resp
 module Read = Eio.Buf_read
 module Gen = QCheck2.Gen
 module Print = QCheck2.Print

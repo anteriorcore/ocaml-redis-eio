@@ -1,3 +1,5 @@
+open Redis_eio_private
+
 type address = {host: string; port: int}
 
 type flow = [Eio.Flow.two_way_ty | Eio.Resource.close_ty] Eio.Resource.t
