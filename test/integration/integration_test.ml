@@ -81,12 +81,12 @@ let test_delete_with_multiple_keys client a b =
   expect None (R.get client a) ;
   expect None (R.get client b)
 
-let live_commands url env sw =
+let live_commands ~mode url env sw =
   let client =
-    ok (R.create ~sw ~net:(Eio.Stdenv.net env) ~mode:Direct ~pool_size:2 url)
+    ok (R.create ~sw ~net:(Eio.Stdenv.net env) ~mode ~pool_size:2 url)
   in
   let prefix =
-    Printf.sprintf "redis-eio-test:%08x:"
+    Printf.sprintf "redis-eio-test:{%08x}:"
       (Random.State.bits (Random.State.make_self_init ()))
   in
   let key = prefix ^ "counter" and list = prefix ^ "list" in
@@ -132,11 +132,24 @@ let live_commands url env sw =
       test_delete_with_multiple_keys client a b )
 
 let () =
-  match Sys.argv with
-  | [|_; url|] ->
+  let cluster = ref false and url = ref None in
+  let options = [("--cluster", Arg.Set cluster, "Use Redis cluster mode")] in
+  let usage =
+    Printf.sprintf "Usage: %s [--cluster] <disposable-redis-url>" Sys.argv.(0)
+  in
+  let set_url value =
+    match !url with
+    | None ->
+        url := Some value
+    | Some _ ->
+        raise (Arg.Bad "expected a single Redis URL")
+  in
+  Arg.parse options set_url usage ;
+  match !url with
+  | Some url ->
+      let mode = if !cluster then R.Cluster else R.Direct in
       Eio_main.run (fun env ->
           Eio.Time.with_timeout_exn (Eio.Stdenv.clock env) 10. (fun () ->
-              Eio.Switch.run (live_commands url env) ) )
-  | _ ->
-      Printf.eprintf "Usage: %s <disposable-redis-url>\n" Sys.argv.(0) ;
-      exit 2
+              Eio.Switch.run (live_commands ~mode url env) ) )
+  | None ->
+      Arg.usage options usage ; exit 2
