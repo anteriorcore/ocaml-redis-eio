@@ -6,6 +6,12 @@
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    anterior-tools = {
+      url = "github:anteriorcore/tools";
+      inputs.treefmt-nix.follows = "treefmt-nix";
+      inputs.flake-parts.follows = "flake-parts";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     dune2nix = {
       url = "github:anteriorcore/dune2nix";
       inputs.flake-parts.follows = "flake-parts";
@@ -43,7 +49,15 @@
               programs.ocamlformat.enable = true;
             };
             packages.default = pkgs.callPackage ./package.nix { inherit dune2nix; };
-            checks.default = config.packages.default;
+            checks = {
+              default = config.packages.default;
+            }
+            // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              integration = pkgs.callPackage ./test/integration/nixos.nix {
+                inherit (config.packages.default) installedTests;
+                flake-inputs = inputs;
+              };
+            };
           };
       };
     in

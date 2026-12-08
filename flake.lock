@@ -1,6 +1,52 @@
 {
   "nodes": {
+    "anterior-tools": {
+      "inputs": {
+        "blockinfile": "blockinfile",
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "package-lock2nix": "package-lock2nix",
+        "systems": "systems_2",
+        "treefmt-nix": [
+          "treefmt-nix"
+        ]
+      },
+      "locked": {
+        "lastModified": 1794514086,
+        "narHash": "sha256-ZXYmy1rOvi+cdd9wLynbjBCpm4wyFyI3gMwRsO/RG88=",
+        "owner": "anteriorcore",
+        "repo": "tools",
+        "rev": "5223ea2667107af352abeb3cb5b788048508fd84",
+        "type": "github"
+      },
+      "original": {
+        "owner": "anteriorcore",
+        "repo": "tools",
+        "type": "github"
+      }
+    },
     "blockinfile": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1761260260,
+        "narHash": "sha256-pa5FBcIJzIFVZcR4m/v9PZZ+xyQBhHOUVe8A3lmBA8w=",
+        "owner": "dustinsand",
+        "repo": "blockinfile",
+        "rev": "5c3e2e7ee2c6d86ddafc8b004efad9c9915a3574",
+        "type": "github"
+      },
+      "original": {
+        "owner": "dustinsand",
+        "ref": "v0.1.11",
+        "repo": "blockinfile",
+        "type": "github"
+      }
+    },
+    "blockinfile_2": {
       "flake": false,
       "locked": {
         "lastModified": 1761260260,
@@ -78,7 +124,7 @@
         "nixpkgs": [
           "nixpkgs"
         ],
-        "systems": "systems_2",
+        "systems": "systems_4",
         "tools": "tools",
         "treefmt-nix": [
           "treefmt-nix"
@@ -100,7 +146,7 @@
     },
     "flake-parts": {
       "inputs": {
-        "nixpkgs-lib": "nixpkgs-lib_2"
+        "nixpkgs-lib": "nixpkgs-lib_3"
       },
       "locked": {
         "lastModified": 1796169493,
@@ -118,7 +164,7 @@
     },
     "flake-utils": {
       "inputs": {
-        "systems": "systems"
+        "systems": "systems_3"
       },
       "locked": {
         "lastModified": 1731533236,
@@ -137,6 +183,24 @@
     "globset": {
       "inputs": {
         "nixpkgs-lib": "nixpkgs-lib"
+      },
+      "locked": {
+        "lastModified": 1756146523,
+        "narHash": "sha256-dn8WNgwVQe0xBJ/d4CiRRcEVSgNclG6WSbqFEf6V024=",
+        "owner": "pdtpartners",
+        "repo": "globset",
+        "rev": "62da8904981f01dc7c97f56c3ea4f131a8393411",
+        "type": "github"
+      },
+      "original": {
+        "owner": "pdtpartners",
+        "repo": "globset",
+        "type": "github"
+      }
+    },
+    "globset_2": {
+      "inputs": {
+        "nixpkgs-lib": "nixpkgs-lib_2"
       },
       "locked": {
         "lastModified": 1756146523,
@@ -275,6 +339,21 @@
     },
     "nixpkgs-lib_2": {
       "locked": {
+        "lastModified": 1754788789,
+        "narHash": "sha256-x2rJ+Ovzq0sCMpgfgGaaqgBSwY+LST+WbZ6TytnT9Rk=",
+        "owner": "nix-community",
+        "repo": "nixpkgs.lib",
+        "rev": "a73b9c743612e4244d865a2fdee11865283c04e6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "nixpkgs.lib",
+        "type": "github"
+      }
+    },
+    "nixpkgs-lib_3": {
+      "locked": {
         "lastModified": 1795928076,
         "narHash": "sha256-2/n+aJ69nHqhMh3//zNOzohEu5bI29vtIhtXQ6Cns3M=",
         "owner": "nix-community",
@@ -397,17 +476,48 @@
     "package-lock2nix": {
       "inputs": {
         "flake-parts": [
+          "anterior-tools",
+          "flake-parts"
+        ],
+        "globset": "globset",
+        "nixpkgs": [
+          "anterior-tools",
+          "nixpkgs"
+        ],
+        "systems": "systems",
+        "treefmt-nix": [
+          "anterior-tools",
+          "treefmt-nix"
+        ]
+      },
+      "locked": {
+        "lastModified": 1792800029,
+        "narHash": "sha256-wGXGEK513XVIQ1gRqYwqntAYDlH+VF7psaq0yBepHTA=",
+        "owner": "anteriorcore",
+        "repo": "package-lock2nix",
+        "rev": "62d43010cfbf23cf56c348a80761892c82145be5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "anteriorcore",
+        "repo": "package-lock2nix",
+        "type": "github"
+      }
+    },
+    "package-lock2nix_2": {
+      "inputs": {
+        "flake-parts": [
           "dune2nix",
           "tools",
           "flake-parts"
         ],
-        "globset": "globset",
+        "globset": "globset_2",
         "nixpkgs": [
           "dune2nix",
           "tools",
           "nixpkgs"
         ],
-        "systems": "systems_3",
+        "systems": "systems_5",
         "treefmt-nix": [
           "dune2nix",
           "tools",
@@ -492,26 +602,26 @@
     },
     "root": {
       "inputs": {
+        "anterior-tools": "anterior-tools",
         "dune2nix": "dune2nix",
         "flake-parts": "flake-parts",
         "nixpkgs": "nixpkgs_2",
-        "systems": "systems_4",
+        "systems": "systems_6",
         "treefmt-nix": "treefmt-nix"
       }
     },
     "systems": {
       "locked": {
-        "lastModified": 1681028828,
-        "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
+        "lastModified": 1791244623,
+        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
         "owner": "nix-systems",
         "repo": "default",
-        "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
+        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
         "type": "github"
       },
       "original": {
-        "owner": "nix-systems",
-        "repo": "default",
-        "type": "github"
+        "id": "systems",
+        "type": "indirect"
       }
     },
     "systems_2": {
@@ -524,23 +634,23 @@
         "type": "github"
       },
       "original": {
-        "owner": "nix-systems",
-        "repo": "default",
-        "type": "github"
+        "id": "systems",
+        "type": "indirect"
       }
     },
     "systems_3": {
       "locked": {
-        "lastModified": 1791244623,
-        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
+        "lastModified": 1681028828,
+        "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
         "owner": "nix-systems",
         "repo": "default",
-        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
+        "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
         "type": "github"
       },
       "original": {
-        "id": "systems",
-        "type": "indirect"
+        "owner": "nix-systems",
+        "repo": "default",
+        "type": "github"
       }
     },
     "systems_4": {
@@ -558,9 +668,38 @@
         "type": "github"
       }
     },
+    "systems_5": {
+      "locked": {
+        "lastModified": 1791244623,
+        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
+        "type": "github"
+      },
+      "original": {
+        "id": "systems",
+        "type": "indirect"
+      }
+    },
+    "systems_6": {
+      "locked": {
+        "lastModified": 1791244623,
+        "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-systems",
+        "repo": "default",
+        "type": "github"
+      }
+    },
     "tools": {
       "inputs": {
-        "blockinfile": "blockinfile",
+        "blockinfile": "blockinfile_2",
         "flake-parts": [
           "dune2nix",
           "flake-parts"
@@ -569,7 +708,7 @@
           "dune2nix",
           "nixpkgs"
         ],
-        "package-lock2nix": "package-lock2nix",
+        "package-lock2nix": "package-lock2nix_2",
         "systems": [
           "dune2nix",
           "systems"
