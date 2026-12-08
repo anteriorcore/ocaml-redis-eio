@@ -45,6 +45,9 @@ let signed_decimal s =
   in
   start < String.length s && digits start
 
+let int64_of_decimal s =
+  if signed_decimal s then Int64.of_string_opt s else None
+
 let length s =
   if String.length s > 0 && String.for_all is_digit s then
     match int_of_string_opt s with
@@ -137,8 +140,8 @@ let rec read_value depth reader =
     | '-' ->
         Ok (Server_error header)
     | ':' -> (
-      match Int64.of_string_opt header with
-      | Some value when signed_decimal header ->
+      match int64_of_decimal header with
+      | Some value ->
           Ok (Integer value)
       | _ ->
           Error "invalid RESP3 integer" )

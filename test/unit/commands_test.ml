@@ -4,10 +4,30 @@ let ok = function Ok v -> v | Error e -> failwith (R.Error.to_string e)
 
 let expect expected response = assert (ok response = expected)
 
+let bulk s = Printf.sprintf "$%d\r\n%s\r\n" (String.length s) s
+
 let request args =
-  let bulk s = Printf.sprintf "$%d\r\n%s\r\n" (String.length s) s in
   Printf.sprintf "*%d\r\n%s" (List.length args)
     (String.concat "" (List.map bulk args))
+
+let client_fields =
+  "addr=127.0.0.1:6379 fd=7 name= age=42 idle=2 flags=N db=0 sub=0 psub=0 \
+   multi=-1 qbuf=0 qbuf-free=20474 obl=0 oll=0 omem=0 events=r cmd=get"
+
+let check_client_listing = function
+  | [(older : R.client_info); newer] ->
+      assert (older.id = 42L && older.multi = -1L && older.name = "") ;
+      assert (older.user = None && older.laddr = None && older.ssub = None) ;
+      assert (older.lib_ver = None && older.io_thread = None) ;
+      assert (newer.id = 9007199254740993L && newer.user = Some "app") ;
+      assert (newer.redir = Some (-1L) && newer.resp = Some 3L) ;
+      assert (newer.lib_name = Some "a=b" && newer.lib_ver = Some "") ;
+      assert (newer.watch = Some 4L && newer.io_thread = Some 1L) ;
+      assert (newer.tot_net_in = Some 9876543210L && newer.read_events = Some 8L) ;
+      assert (
+        newer.parse_batch_cmd_sum = Some 10L && newer.parse_batch_cnt = Some 7L )
+  | _ ->
+      failwith "expected two clients in server order"
 
 let pool_test env sw =
   let net = Eio.Stdenv.net env in
@@ -38,7 +58,20 @@ let pool_test env sw =
       read r ["CLIENT"; "LIST"; "ID"] ;
       Eio.Flow.copy_string "-ERR syntax error\r\n" flow ;
       read r ["CLIENT"; "LIST"; "ID"; "42"; "9007199254740993"] ;
-      Eio.Flow.copy_string "$6\r\nid=42\n\r\n" flow ;
+      let blob text = Eio.Flow.copy_string (bulk text) flow in
+      blob
+        (String.concat "\n"
+           [ "id=42 " ^ client_fields
+           ; client_fields
+             ^ " id=9007199254740993 user=app redir=-1 resp=3 lib-name=a=b \
+                lib-ver= watch=4 io-thread=1 tot-net-in=9876543210 \
+                read-events=8 parse-batch-cmd-sum=10 parse-batch-cnt=7 \
+                future=x"
+           ; "" ] ) ;
+      read r ["CLIENT"; "LIST"] ;
+      blob "id=42" ;
+      read r ["CLIENT"; "LIST"] ;
+      blob ("id=42 " ^ client_fields ^ " watch=bad") ;
       read r ["CLIENT"; "LIST"] ;
       Eio.Flow.copy_string ":1\r\n" flow ;
       read r ["INCR"; "counter"] ;
@@ -64,13 +97,15 @@ let pool_test env sw =
           ()
       | _ ->
           failwith "expected server error for CLIENT LIST ID" ) ;
-      expect "id=42\n"
-        (R.client_list ~filter:(Ids [42L; 9007199254740993L]) client) ;
-      ( match R.client_list client with
-      | Error (R.Error.Protocol _) ->
-          ()
-      | _ ->
-          failwith "expected CLIENT LIST protocol error" ) ;
+      check_client_listing
+        (ok (R.client_list ~filter:(Ids [42L; 9007199254740993L]) client)) ;
+      for _case = 1 to 3 do
+        match R.client_list client with
+        | Error (R.Error.Protocol _) ->
+            ()
+        | _ ->
+            failwith "expected CLIENT LIST protocol error"
+      done ;
       ( match R.incr client "counter" with
       | Error (R.Error.Server {code= "ERR"; _}) ->
           ()

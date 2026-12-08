@@ -14,6 +14,8 @@ type t =
   | Big_number of string
   | Verbatim of string * string
 
+val int64_of_decimal : string -> int64 option
+
 val encode : string list -> string
 (** Encode the command and its arguments as an array of byte strings. *)
 

@@ -31,15 +31,12 @@ let test_argument_errors client key =
     [R.blpop; R.brpop]
 
 let test_client_list client =
-  let has_client listing =
-    String.split_on_char '\n' listing
-    |> List.exists (fun line ->
-        String.split_on_char ' ' line
-        |> List.exists (String.starts_with ~prefix:"id=") )
+  let has_client =
+    List.exists (fun (c : R.client_info) -> c.id > 0L && c.addr <> "")
   in
   assert (has_client (ok (R.client_list client))) ;
   assert (has_client (ok (R.client_list ~filter:(Type Normal) client))) ;
-  expect "" (R.client_list ~filter:(Ids [Int64.max_int]) client)
+  expect [] (R.client_list ~filter:(Ids [Int64.max_int]) client)
 
 let test_blocking_pop client pop a b c ~from_b ~from_a =
   expect 2L (R.rpush client a ["1"; "2"]) ;
