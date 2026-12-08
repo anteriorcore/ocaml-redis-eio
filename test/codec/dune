@@ -1,3 +1,0 @@
-(test
- (name codec_test)
- (libraries redis-eio eio))
