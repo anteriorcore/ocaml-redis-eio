@@ -97,19 +97,20 @@ let%test "redis://host#fragment" =
   parse_url "redis://host#fragment" |> is_invalid_url
 
 let tls_config authenticator =
-  guard tls_error (fun () ->
-      ( try ignore (Mirage_crypto_rng.default_generator ())
-        with Mirage_crypto_rng.No_default_generator ->
-          Mirage_crypto_rng_unix.use_default () ) ;
-      let tls_result r = Result.map_error (fun (`Msg msg) -> Error.Tls msg) r in
-      let* authenticator =
-        match authenticator with
-        | Some a ->
-            Ok a
-        | None ->
-            tls_result (Ca_certs.authenticator ())
-      in
-      tls_result (Tls.Config.client ~authenticator ()) )
+  guard tls_error
+  @@ fun () ->
+  ( try ignore (Mirage_crypto_rng.default_generator ())
+    with Mirage_crypto_rng.No_default_generator ->
+      Mirage_crypto_rng_unix.use_default () ) ;
+  let tls_result r = Result.map_error (fun (`Msg msg) -> Error.Tls msg) r in
+  let* authenticator =
+    match authenticator with
+    | Some a ->
+        Ok a
+    | None ->
+        tls_result (Ca_certs.authenticator ())
+  in
+  tls_result (Tls.Config.client ~authenticator ())
 
 let open_tcp ~sw ~net address =
   let addresses =
@@ -132,16 +133,17 @@ let open_tcp ~sw ~net address =
   connect addresses
 
 let secure_flow config host socket =
-  guard tls_error (fun () ->
-      match Ipaddr.of_string host with
-      | Ok ip ->
-          Ok (Tls_eio.client_of_flow config ~ip socket :> flow)
-      | Error _ -> (
-        match dns_name host with
-        | Ok host ->
-            Ok (Tls_eio.client_of_flow config ~host socket :> flow)
-        | Error (`Msg msg) ->
-            Error (Error.Tls msg) ) )
+  guard tls_error
+  @@ fun () ->
+  match Ipaddr.of_string host with
+  | Ok ip ->
+      Ok (Tls_eio.client_of_flow config ~ip socket :> flow)
+  | Error _ -> (
+    match dns_name host with
+    | Ok host ->
+        Ok (Tls_eio.client_of_flow config ~host socket :> flow)
+    | Error (`Msg msg) ->
+        Error (Error.Tls msg) )
 
 let exchange conn args =
   Eio.Flow.copy_string (Resp.encode args) conn.flow ;
