@@ -114,16 +114,51 @@ let test_delete_with_multiple_keys client a b =
   expect None (R.get client a) ;
   expect None (R.get client b)
 
+let fresh_key_prefix () =
+  Printf.sprintf "redis-eio-test:{%08x}:"
+    (Random.State.bits (Random.State.make_self_init ()))
+
+let test_queue_stress ~mode url env =
+  let workers_per_side = 500 and values_per_worker = 1_000_000 in
+  let key = fresh_key_prefix () ^ "queue" in
+  let sum = Atomic.make 0 in
+  Eio.Switch.run (fun sw ->
+      let client = ok (R.create ~sw ~net:env#net ~mode ~pool_size:1000 url) in
+      let consume () =
+        for _i = 1 to values_per_worker do
+          match ok (R.blpop client [key] ~timeout:0.) with
+          | Some (k, value) when k = key ->
+              ignore (Atomic.fetch_and_add sum (int_of_string value))
+          | _ ->
+              failwith "BLPOP did not return a value from the stress queue"
+        done
+      in
+      let produce id () =
+        for i = 0 to values_per_worker - 1 do
+          let value = string_of_int ((id * values_per_worker) + i) in
+          ignore (ok (R.rpush client key [value]))
+        done
+      in
+      Fun.protect
+        ~finally:(fun () -> ignore (R.del client [key]))
+        (fun () ->
+          Eio.Switch.run (fun workers ->
+              for id = 0 to workers_per_side - 1 do
+                Eio.Fiber.fork ~sw:workers consume ;
+                Eio.Fiber.fork ~sw:workers (produce id)
+              done ) ) ) ;
+  let expected = 124_999_999_750_000_000 and actual = Atomic.get sum in
+  if actual <> expected then
+    failwith
+      (Printf.sprintf "Queue sum: expected %d, received %d" expected actual)
+
 let live_commands ~mode url env sw =
   let value = "a\000\r\nb" in
   let blpop_values = [value; "second"; "third"; "fourth"] in
   (* Each blocked consumer holds a connection. Reserve one for the producer. *)
   let pool_size = List.length blpop_values + 1 in
   let client = ok (R.create ~sw ~net:env#net ~mode ~pool_size url) in
-  let prefix =
-    Printf.sprintf "redis-eio-test:{%08x}:"
-      (Random.State.bits (Random.State.make_self_init ()))
-  in
+  let prefix = fresh_key_prefix () in
   let key = prefix ^ "counter" and list = prefix ^ "list" in
   let a = prefix ^ "a" and b = prefix ^ "b" and c = prefix ^ "c" in
   Fun.protect
@@ -183,6 +218,7 @@ let () =
       let mode = if !cluster then R.Cluster else R.Direct in
       Eio_main.run (fun env ->
           Eio.Time.with_timeout_exn env#clock 10. (fun () ->
-              Eio.Switch.run (live_commands ~mode url env) ) )
+              Eio.Switch.run (live_commands ~mode url env) ) ;
+          test_queue_stress ~mode url env )
   | None ->
       Arg.usage options usage ; exit 2
