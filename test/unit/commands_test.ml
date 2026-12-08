@@ -42,7 +42,13 @@ let run env sw =
         assert false
   in
   let url = Printf.sprintf "redis://127.0.0.1:%d" port in
-  let client = ok (R.create ~sw ~net ~mode:Direct ~pool_size:1 url) in
+  ( match
+      R.with_client ~net ~mode:Direct ~pool_size:0 url (fun _ -> assert false)
+    with
+  | Error (R.Error.Invalid_argument _) ->
+      ()
+  | _ ->
+      failwith "expected invalid pool size" ) ;
   let blocked, signal_blocked = Eio.Promise.create () in
   let read r args = Eio.Buf_read.string (request args) r in
   let accept () =
@@ -101,8 +107,12 @@ let run env sw =
       (* A lost mutation reply is never retried. *)
       let flow, r = accept () in
       read r ["PING"] ;
-      Eio.Flow.copy_string "+PONG\r\n" flow )
+      Eio.Flow.copy_string "+PONG\r\n" flow ;
+      Eio.Buf_read.end_of_input r )
     (fun () ->
+      expect "PONG"
+      @@ R.with_client ~net ~mode:Direct ~pool_size:1 url
+      @@ fun client ->
       ( match R.client_list ~filter:(Ids []) client with
       | Error (R.Error.Server {code= "ERR"; message= "syntax error"}) ->
           ()
@@ -148,4 +158,4 @@ let run env sw =
           ()
       | _ ->
           failwith "expected lost connection" ) ;
-      expect "PONG" (R.ping client) )
+      R.ping client )

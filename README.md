@@ -9,16 +9,14 @@ Add `redis-eio` to your Dune libraries.
 ```ocaml
 let ( let* ) = Result.bind
 
-let run env sw =
-  let* client =
-    Redis_eio.create ~sw ~net:env#net ~mode:Direct
-      "redis://localhost:6379"
-  in
-  let* () = Redis_eio.set client "counter" "41" in
-  Redis_eio.incr client "counter"
+let run env =
+  Redis_eio.with_client ~net:env#net ~mode:Direct "redis://localhost:6379"
+  @@ fun r ->
+  let* () = Redis_eio.set r "counter" "41" in
+  Redis_eio.incr r "counter"
 
 let () =
-  match Eio_main.run (fun env -> Eio.Switch.run (run env)) with
+  match Eio_main.run run with
   | Ok count -> Printf.printf "%Ld\n" count
   | Error e -> prerr_endline (Redis_eio.Error.to_string e)
 ```
@@ -29,7 +27,7 @@ Use `rediss://some.host.example:4321` for TLS. Supply `~authenticator` to config
 
 ## Connection pooling
 
-Operations transparently lease a connection from a connection pool until a result is received. The default pool size is eight connections per node. The switch closes the sockets when it exits.
+Operations transparently lease a connection from a connection pool until a result is received. The default pool size is eight connections per node. `with_client` closes the sockets when its callback returns or raises. Use `Redis_eio.create ~sw` to tie the client to an existing switch.
 
 ## Verification
 

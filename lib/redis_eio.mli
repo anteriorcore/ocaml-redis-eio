@@ -21,3 +21,16 @@ val create :
     opens connections on demand. Cluster mode also discovers slots at creation.
     [sw] owns the sockets and must outlive all calls. TLS uses the system trust
     store by default. Eio fiber cancellation propagates to the calling scope. *)
+
+val with_client :
+     net:_ Eio.Net.t
+  -> mode:mode
+  -> ?pool_size:int
+  -> ?authenticator:X509.Authenticator.t
+  -> string
+  -> (t -> 'a reply)
+  -> 'a reply
+(** [with_client ~net ~mode url f] creates a client as in {!create} and returns
+    the reply from [f client]. If creation fails, it returns the error without
+    calling [f]. Use the client only within [f]. Its switch closes the sockets
+    when [f] returns or raises. *)

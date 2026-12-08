@@ -122,8 +122,7 @@ let test_queue_stress ~mode url env =
   let workers_per_side = 50 and values_per_worker = 1_000 in
   let key = fresh_key_prefix () ^ "queue" in
   let sum = Atomic.make 0 in
-  Eio.Switch.run (fun sw ->
-      let client = ok (R.create ~sw ~net:env#net ~mode ~pool_size:100 url) in
+  R.with_client ~net:env#net ~mode ~pool_size:100 url (fun client ->
       let consume () =
         for _i = 1 to values_per_worker do
           match ok (R.blpop client [key] ~timeout:0.) with
@@ -146,7 +145,9 @@ let test_queue_stress ~mode url env =
               for id = 0 to workers_per_side - 1 do
                 Eio.Fiber.fork ~sw:workers consume ;
                 Eio.Fiber.fork ~sw:workers (produce id)
-              done ) ) ) ;
+              done ) ) ;
+      Ok () )
+  |> ok ;
   let expected = 1_249_975_000 and actual = Atomic.get sum in
   if actual <> expected then
     failwith
