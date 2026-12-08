@@ -16,6 +16,7 @@
   (eio_main :with-test)
   ipaddr
   mirage-crypto-rng
+  pcrc
   tls
   (tls-eio (>= 2.1.4))
   (uri (>= 4.4.0))

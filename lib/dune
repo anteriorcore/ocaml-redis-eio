@@ -1,4 +1,4 @@
 (library
  (name redis_eio)
  (public_name redis-eio)
- (libraries ca-certs domain-name eio ipaddr mirage-crypto-rng.unix tls tls-eio uri x509))
+ (libraries ca-certs domain-name eio ipaddr mirage-crypto-rng.unix pcrc tls tls-eio uri x509))

@@ -4,6 +4,8 @@ let slot_count = 16384
 
 let max_redirects = 5
 
+module Crc16 = Pcrc.CRC16.Make (Pcrc.CRC16.XMODEM)
+
 (* Redis uses CRC-16/XMODEM over the first nonempty {...} tag, or over the
    entire key if the first opening brace has no nonempty matching tag. *)
 let key_slot key =
@@ -20,15 +22,7 @@ let key_slot key =
         | _ ->
             (0, length) )
   in
-  let crc = ref 0 in
-  for i = start to stop - 1 do
-    crc := !crc lxor (Char.code key.[i] lsl 8) ;
-    for _ = 1 to 8 do
-      let polynomial = if !crc land 0x8000 = 0 then 0 else 0x1021 in
-      crc := (!crc lsl 1) lxor polynomial land 0xffff
-    done
-  done ;
-  !crc mod slot_count
+  (Crc16.string ~pos:start ~len:(stop - start) key :> int) mod slot_count
 
 let command_slot = function
   | [] ->

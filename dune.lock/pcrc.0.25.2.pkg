@@ -1,0 +1,15 @@
+(version 0.25.2)
+
+(build
+ (all_platforms
+  ((action (run dune build -p %{pkg-self:name} -j %{jobs} @install)))))
+
+(depends
+ (all_platforms
+  (dune ocaml)))
+
+(source
+ (fetch
+  (url https://github.com/a12n/ocaml-pcrc/archive/refs/tags/v0.25.2.tar.gz)
+  (checksum
+   sha512=46c460d1077e83ff087bccff35b1e32fdd5dffdce7826ccd1bda6bfd308a336725d6aa479e9075f2dcb47ddc3acab7ece59291f222eb3eff3e1c75f65a9ee43e)))
