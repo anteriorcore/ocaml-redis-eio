@@ -38,7 +38,8 @@ let test_client_list client =
   assert (has_client (ok (R.client_list ~filter:(Type Normal) client))) ;
   expect [] (R.client_list ~filter:(Ids [Int64.max_int]) client)
 
-let test_pop_wait_and_wake clock client command pop key value =
+let test_pop_wait_and_wake clock client command pop key values =
+  let waiter_count = List.length values in
   expect 0L (R.llen client key) ;
   (* CLIENT LIST is local to the node on which the pop blocks. *)
   let control = R.Standalone (ok (R.node_of_key client key)) in
@@ -49,23 +50,29 @@ let test_pop_wait_and_wake clock client command pop key value =
         else None )
   in
   let already_blocked = blocked_ids () in
-  let rec wait_for_block () =
-    if List.for_all (fun id -> List.mem id already_blocked) (blocked_ids ())
-    then ( Eio.Time.sleep clock 0.5 ; wait_for_block () )
+  let rec wait_for_consumers () =
+    let newly_blocked =
+      List.filter (fun id -> not (List.mem id already_blocked)) (blocked_ids ())
+    in
+    if List.length newly_blocked < waiter_count then (
+      Eio.Time.sleep clock 0.01 ; wait_for_consumers () )
   in
-  let within_deadline message f =
-    try Eio.Time.with_timeout_exn clock 5. f
-    with Eio.Time.Timeout -> failwith (command ^ " " ^ message)
+  let consume _ =
+    match ok (pop client [key] ~timeout:0.) with
+    | Some (popped_key, value) when popped_key = key ->
+        value
+    | _ ->
+        failwith (command ^ " did not return a value from the expected key")
   in
-  Eio.Switch.run (fun sw ->
-      let finished, finish = Eio.Promise.create () in
-      Eio.Fiber.fork ~sw (fun () ->
-          expect (Some (key, value)) (pop client [key] ~timeout:0.) ;
-          Eio.Promise.resolve finish () ) ;
-      within_deadline "never appeared blocked" wait_for_block ;
-      expect 1L (R.rpush control key [value]) ;
-      within_deadline "did not return after RPUSH" (fun () ->
-          Eio.Promise.await finished ) )
+  let produce () =
+    wait_for_consumers () ;
+    expect (Int64.of_int waiter_count) (R.rpush control key values)
+  in
+  let received, () =
+    Eio.Time.with_timeout_exn clock 5. (fun () ->
+        Eio.Fiber.pair (fun () -> Eio.Fiber.List.map consume values) produce )
+  in
+  assert (List.sort String.compare received = List.sort String.compare values)
 
 let test_blocking_pop client pop a b c ~from_b ~from_a =
   expect 2L (R.rpush client a ["1"; "2"]) ;
@@ -108,14 +115,17 @@ let test_delete_with_multiple_keys client a b =
   expect None (R.get client b)
 
 let live_commands ~mode url env sw =
-  let client = ok (R.create ~sw ~net:env#net ~mode ~pool_size:2 url) in
+  let value = "a\000\r\nb" in
+  let blpop_values = [value; "second"; "third"; "fourth"] in
+  (* Each blocked consumer holds a connection. Reserve one for the producer. *)
+  let pool_size = List.length blpop_values + 1 in
+  let client = ok (R.create ~sw ~net:env#net ~mode ~pool_size url) in
   let prefix =
     Printf.sprintf "redis-eio-test:{%08x}:"
       (Random.State.bits (Random.State.make_self_init ()))
   in
   let key = prefix ^ "counter" and list = prefix ^ "list" in
   let a = prefix ^ "a" and b = prefix ^ "b" and c = prefix ^ "c" in
-  let value = "a\000\r\nb" in
   Fun.protect
     ~finally:(fun () -> ignore (R.del client [key; list; a; b; c]))
     (fun () ->
@@ -141,8 +151,8 @@ let live_commands ~mode url env sw =
       expect (Some ["c"; "b"]) (R.rpop_count client list ~count:2) ;
       expect None (R.lpop_count client list ~count:1) ;
       let clock = env#clock in
-      test_pop_wait_and_wake clock client "blpop" R.blpop list value ;
-      test_pop_wait_and_wake clock client "brpop" R.brpop list value ;
+      test_pop_wait_and_wake clock client "blpop" R.blpop list blpop_values ;
+      test_pop_wait_and_wake clock client "brpop" R.brpop list [value] ;
       expect None (R.brpop client [list] ~timeout:0.05) ;
       expect 1L (R.rpush client list ["x"]) ;
       expect (Some (list, "x")) (R.brpop client [list] ~timeout:0.) ;
