@@ -1,4 +1,3 @@
 (executable
  (name integration_test)
- (public_name integration-test)
  (libraries redis-eio eio_main))
