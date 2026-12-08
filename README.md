@@ -47,3 +47,9 @@ dune runtest
 ```sh
 dune exec test/integration/main.exe -- redis://localhost:6379
 ```
+
+To start a local redis server, run:
+
+```sh
+nix run .#redis
+```

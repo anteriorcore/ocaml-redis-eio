@@ -1,11 +1,7 @@
 {
   inputs = {
     nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
-    flake-parts.url = "github:hercules-ci/flake-parts";
-    treefmt-nix = {
-      url = "github:numtide/treefmt-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+
     anterior-tools = {
       url = "github:anteriorcore/tools";
       inputs.treefmt-nix.follows = "treefmt-nix";
@@ -18,7 +14,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.treefmt-nix.follows = "treefmt-nix";
     };
+    flake-parts.url = "github:hercules-ci/flake-parts";
+    process-compose-flake.url = "github:Platonic-Systems/process-compose-flake";
+    services-flake.url = "github:juspay/services-flake";
     systems.url = "github:nix-systems/default";
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -47,6 +50,16 @@
               inherit system;
               overlays = [ inputs.dune2nix.overlays.dune ];
             };
+            process-compose.redis = {
+              imports = [ inputs.services-flake.processComposeModules.default ];
+              config = {
+                services.redis.r1 = {
+                  enable = true;
+                  bind = "127.0.0.1 -::1";
+                };
+                cli.options.no-server = true;
+              };
+            };
             treefmt = {
               programs.keep-sorted.enable = true;
               programs.nixfmt = {
@@ -71,6 +84,7 @@
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = import inputs.systems;
       imports = [
+        inputs.process-compose-flake.flakeModule
         inputs.treefmt-nix.flakeModule
         mainModule
       ];
