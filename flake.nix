@@ -33,7 +33,14 @@
             ...
           }:
           let
-            dune2nix = pkgs.callPackage inputs.dune2nix.lib.dune2nix { };
+            inherit
+              (import ./flake-local.nix {
+                inherit pkgs;
+                flake-inputs = inputs;
+              })
+              dune2nix
+              redis-eio
+              ;
           in
           {
             _module.args.pkgs = import inputs.nixpkgs {
@@ -49,11 +56,8 @@
               programs.ocamlformat.enable = true;
             };
             packages = {
-              default = pkgs.callPackage ./package.nix { inherit dune2nix; };
-              integration-tests = pkgs.callPackage ./test/integration/nixos.nix {
-                inherit (config.packages.default) installedTests;
-                flake-inputs = inputs;
-              };
+              default = redis-eio;
+              integration-tests = pkgs.callPackage ./test/integration/nixos.nix { flake-inputs = inputs; };
             };
             checks = {
               inherit (config.packages) default;

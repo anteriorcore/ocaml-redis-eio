@@ -1,8 +1,4 @@
-{
-  testers,
-  installedTests,
-  flake-inputs,
-}:
+{ testers, flake-inputs }:
 let
   certs = import (flake-inputs.nixpkgs + "/nixos/tests/common/acme/server/snakeoil-certs.nix");
   tlsPort = 6380;
@@ -13,7 +9,7 @@ testers.runNixOSTest {
   nodes.redis =
     { config, pkgs, ... }:
     let
-      anterior-tools = flake-inputs.anterior-tools.packages.${pkgs.stdenv.hostPlatform.system};
+      inherit (import ../../flake-local.nix { inherit pkgs flake-inputs; }) anterior-tools;
     in
     {
       services.redis.servers."" = {
@@ -40,11 +36,16 @@ testers.runNixOSTest {
       };
     };
 
-  nodes.tester = { nodes, ... }: {
-    environment.systemPackages = [ installedTests ];
-    networking.hosts.${nodes.redis.networking.primaryIPAddress} = [ certs.domain ];
-    security.pki.certificateFiles = [ certs.ca.cert ];
-  };
+  nodes.tester =
+    { pkgs, nodes, ... }:
+    let
+      inherit (import ../../flake-local.nix { inherit pkgs flake-inputs; }) redis-eio;
+    in
+    {
+      environment.systemPackages = [ redis-eio.installedTests ];
+      networking.hosts.${nodes.redis.networking.primaryIPAddress} = [ certs.domain ];
+      security.pki.certificateFiles = [ certs.ca.cert ];
+    };
 
   testScript = ''
     start_all()
