@@ -4,6 +4,46 @@ let ok = function Ok v -> v | Error e -> failwith (R.Error.to_string e)
 
 let expect expected response = assert (ok response = expected)
 
+let test_blocking_pop client pop a b c ~from_b ~from_a =
+  expect 2L (R.rpush client a ["1"; "2"]) ;
+  expect 2L (R.rpush client b ["3"; "4"]) ;
+  let keys = [b; a] in
+  let expect_pop key value =
+    expect (Some (key, value)) (pop client keys ~timeout:1.)
+  in
+  List.iter (expect_pop b) from_b ;
+  List.iter (expect_pop a) from_a ;
+  expect None (pop client keys ~timeout:0.1) ;
+  expect 1L (R.rpush client c ["1"]) ;
+  expect (Some (c, "1")) (pop client [c] ~timeout:1.)
+
+let test_blpop client a b c =
+  test_blocking_pop client R.blpop a b c ~from_b:["3"; "4"] ~from_a:["1"; "2"]
+
+let test_brpop client a b c =
+  test_blocking_pop client R.brpop a b c ~from_b:["4"; "3"] ~from_a:["2"; "1"]
+
+let test_lpop_count client key =
+  expect 3L (R.rpush client key ["1"; "2"; "3"]) ;
+  expect (Some ["1"; "2"]) (R.lpop_count client key ~count:2) ;
+  expect (Some ["3"]) (R.lpop_count client key ~count:1) ;
+  expect None (R.lpop client key) ;
+  expect None (R.lpop_count client key ~count:3)
+
+let test_rpop_count client key =
+  expect 3L (R.rpush client key ["1"; "2"; "3"]) ;
+  expect (Some ["3"; "2"]) (R.rpop_count client key ~count:2) ;
+  expect (Some ["1"]) (R.rpop_count client key ~count:1) ;
+  expect None (R.rpop client key) ;
+  expect None (R.rpop_count client key ~count:3)
+
+let test_delete_with_multiple_keys client a b =
+  expect () (R.set client a "foo") ;
+  expect () (R.set client b "bar") ;
+  expect 2L (R.del client [a; b]) ;
+  expect None (R.get client a) ;
+  expect None (R.get client b)
+
 let live_commands url env sw =
   let client =
     ok (R.create ~sw ~net:(Eio.Stdenv.net env) ~mode:Direct ~pool_size:2 url)
@@ -13,9 +53,10 @@ let live_commands url env sw =
       (Random.State.bits (Random.State.make_self_init ()))
   in
   let key = prefix ^ "counter" and list = prefix ^ "list" in
+  let a = prefix ^ "a" and b = prefix ^ "b" and c = prefix ^ "c" in
   let value = "a\000\r\nb" in
   Fun.protect
-    ~finally:(fun () -> ignore (R.del client [key; list]))
+    ~finally:(fun () -> ignore (R.del client [key; list; a; b; c]))
     (fun () ->
       expect "PONG" (R.ping client) ;
       expect value (R.ping ~message:value client) ;
@@ -44,7 +85,12 @@ let live_commands url env sw =
       expect 1L (R.rpush client list ["x"]) ;
       expect (Some (list, "x")) (R.brpop client [list] ~timeout:0.) ;
       expect 1L (R.incr client key) ;
-      expect 1L (R.del client [key; list]) )
+      expect 1L (R.del client [key; list]) ;
+      test_blpop client a b c ;
+      test_brpop client a b c ;
+      test_lpop_count client a ;
+      test_rpop_count client a ;
+      test_delete_with_multiple_keys client a b )
 
 let () =
   match Sys.argv with
