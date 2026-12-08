@@ -85,11 +85,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796493587,
-        "narHash": "sha256-MKNKEnJAjnHpIrXgha12jhrMYMhItK1Y0Njar0Dlszg=",
+        "lastModified": 1796702168,
+        "narHash": "sha256-T0NkE5Qt9LiNDZ5/sW5fuJJrvYCaYS/8u9zFOLK0ML4=",
         "owner": "anteriorcore",
         "repo": "dune2nix",
-        "rev": "4096ba2fe0bb96dca826ee56f26cc6dc5705517f",
+        "rev": "8b7fa17a7bcc54cac00822e05231878f9886bb0b",
         "type": "github"
       },
       "original": {
