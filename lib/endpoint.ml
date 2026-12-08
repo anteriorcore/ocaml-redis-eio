@@ -215,22 +215,22 @@ let send conn ~asking args =
   exchange conn args
 
 let execute t ?(asking = false) args =
-  guard network_error (fun () ->
-      Eio.Pool.use t.pool (fun slot ->
-          let* conn =
-            match !slot with Some c -> Ok c | None -> t.connect ()
-          in
-          (* A partially written request or unread response makes reuse unsafe.
-             Restore the socket only after consuming a complete command reply. *)
-          slot := None ;
-          Fun.protect
-            ~finally:(fun () ->
-              if Option.is_none !slot then Eio.Resource.close conn.flow )
-            (fun () ->
-              let result = send conn ~asking args in
-              ( match result with
-              | Ok _ | Error (Error.Server _) ->
-                  slot := Some conn
-              | Error _ ->
-                  () ) ;
-              result ) ) )
+  guard network_error
+  @@ fun () ->
+  Eio.Pool.use t.pool
+  @@ fun slot ->
+  let* conn = match !slot with Some c -> Ok c | None -> t.connect () in
+  (* A partially written request or unread response makes reuse unsafe.
+     Restore the socket only after consuming a complete command reply. *)
+  slot := None ;
+  Fun.protect
+    ~finally:(fun () ->
+      if Option.is_none !slot then Eio.Resource.close conn.flow )
+    (fun () ->
+      let result = send conn ~asking args in
+      ( match result with
+      | Ok _ | Error (Error.Server _) ->
+          slot := Some conn
+      | Error _ ->
+          () ) ;
+      result )
