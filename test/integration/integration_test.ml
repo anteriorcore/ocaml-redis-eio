@@ -173,8 +173,15 @@ let live_commands ~mode url env sw =
       expect (Some value) (R.get client key) ;
       expect () (R.set client key "9007199254740992") ;
       expect 9007199254740993L (R.incr client key) ;
+      expect R.No_expiry (R.ttl client key) ;
       expect true (R.expire client key ~seconds:60) ;
+      ( match ok (R.ttl client key) with
+      | R.Expiry seconds ->
+          assert (seconds > 0 && seconds <= 60)
+      | _ ->
+          failwith "expected TTL to return the remaining seconds" ) ;
       expect true (R.pexpire client key ~milliseconds:0) ;
+      expect R.No_key (R.ttl client key) ;
       expect false (R.expire client key ~seconds:60) ;
       expect None (R.get client key) ;
       expect None (R.lpop client list) ;

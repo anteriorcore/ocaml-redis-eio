@@ -74,6 +74,17 @@ let run env sw =
       blob ("id=42 " ^ client_fields ^ " watch=bad") ;
       read r ["CLIENT"; "LIST"] ;
       Eio.Flow.copy_string ":1\r\n" flow ;
+      List.iter
+        (fun reply ->
+          read r ["TTL"; "key"] ;
+          Eio.Flow.copy_string reply flow )
+        [ ":42\r\n"
+        ; ":0\r\n"
+        ; ":-1\r\n"
+        ; ":-2\r\n"
+        ; ":-3\r\n"
+        ; ":9223372036854775807\r\n"
+        ; "+OK\r\n" ] ;
       read r ["INCR"; "counter"] ;
       Eio.Flow.copy_string "-ERR not an integer\r\n" flow ;
       (* A server error ends the reply and leaves the connection usable. *)
@@ -105,6 +116,16 @@ let run env sw =
             ()
         | _ ->
             failwith "expected CLIENT LIST protocol error"
+      done ;
+      List.iter
+        (fun expected -> expect expected (R.ttl client "key"))
+        [R.Expiry 42; R.Expiry 0; R.No_expiry; R.No_key] ;
+      for _case = 1 to 3 do
+        match R.ttl client "key" with
+        | Error (R.Error.Protocol _) ->
+            ()
+        | _ ->
+            failwith "expected TTL protocol error"
       done ;
       ( match R.incr client "counter" with
       | Error (R.Error.Server {code= "ERR"; _}) ->

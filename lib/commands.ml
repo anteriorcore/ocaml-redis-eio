@@ -65,6 +65,20 @@ let expire client key ~seconds = expiry "EXPIRE" client key seconds
 
 let pexpire client key ~milliseconds = expiry "PEXPIRE" client key milliseconds
 
+type ttl = Expiry of int | No_expiry | No_key
+
+let ttl client key =
+  let* n = integer client ~keys:[key] "TTL" [key] in
+  match n with
+  | -2L ->
+      Ok No_key
+  | -1L ->
+      Ok No_expiry
+  | seconds when seconds >= 0L && seconds <= Int64.of_int max_int ->
+      Ok (Expiry (Int64.to_int seconds))
+  | _ ->
+      unexpected "TTL" "-2, -1, or a non-negative OCaml int"
+
 let push name client key values = integer client ~keys:[key] name (key :: values)
 
 let lpush = push "LPUSH"

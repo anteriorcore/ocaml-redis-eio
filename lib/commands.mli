@@ -24,6 +24,10 @@ val expire : Client.t -> string -> seconds:int -> bool reply
 
 val pexpire : Client.t -> string -> milliseconds:int -> bool reply
 
+type ttl = Expiry of int | No_expiry | No_key
+
+val ttl : Client.t -> string -> ttl reply
+
 val llen : Client.t -> string -> int64 reply
 
 val lpush : Client.t -> string -> string list -> int64 reply
