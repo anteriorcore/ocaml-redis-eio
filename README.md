@@ -1,10 +1,10 @@
 # redis-eio
 
-A binary-safe Redis client for OCaml and Eio. Each command leases a connection from a bounded pool, reads its reply, and releases the lease. Every new connection negotiates RESP3 with `HELLO 3`.
+A binary-safe Redis client for OCaml and Eio.
 
 ## Usage
 
-Add `redis-eio` to your Dune libraries. An executable that starts the Eio runtime also needs `eio_main`.
+Add `redis-eio` to your Dune libraries.
 
 ```ocaml
 let ( let* ) = Result.bind
@@ -23,9 +23,9 @@ let () =
   | Error e -> prerr_endline (Redis_eio.Error.to_string e)
 ```
 
-Use `~mode:Cluster` with a cluster seed URL to discover primary nodes with `CLUSTER SLOTS`. The client routes keys by hash slot, updates the slot owner on `MOVED`, and sends `ASKING` and the redirected command on one lease for `ASK`. For multi-key operations, keys such as `{jobs}:urgent` and `{jobs}:normal` share a hash slot. Keys in different slots return `Error Cross_slot`.
+Use `~mode:Cluster` for clusters.
 
-Use `rediss://some.host.example:4321` for TLS. By default, tls-eio verifies the peer's DNS name or IP address using the system CA store. Supply `~authenticator` to configure private trust roots. URLs accept a hostname or a bracketed IPv6 address and an optional port, which defaults to 6379.
+Use `rediss://some.host.example:4321` for TLS. Supply `~authenticator` to configure private trust roots.
 
 ## Commands and connections
 
