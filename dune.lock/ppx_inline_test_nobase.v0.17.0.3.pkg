@@ -1,0 +1,15 @@
+(version v0.17.0.3)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml dune ppxlib mtime sexplib0)))
+
+(source
+ (fetch
+  (url
+   https://github.com/Kakadu/ppx_inline_test_nobase/archive/refs/tags/v0.17.0.3.tar.gz)
+  (checksum
+   sha256=9a4ec14d7b62edf71bfb4be25146b930d240d3caaab34eb186c6113dbc9b4b5a)))

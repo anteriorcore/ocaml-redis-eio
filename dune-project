@@ -17,6 +17,7 @@
   ipaddr
   mirage-crypto-rng
   pcrc
+  ppx_inline_test_nobase
   tls
   (tls-eio (>= 2.1.4))
   (uri (>= 4.4.0))
