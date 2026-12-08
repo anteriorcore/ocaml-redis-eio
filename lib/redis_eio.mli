@@ -1,19 +1,5 @@
 (** A binary-safe, pooled RESP3 client. *)
 
-module Error : sig
-  type t =
-    | Invalid_url of string
-    | Invalid_argument of string
-    | Connection of string
-    | Tls of string
-    | Protocol of string
-    | Server of {code: string; message: string}
-    | Cross_slot
-    | Too_many_redirects of int
-
-  val to_string : t -> string
-end
-
 type t
 
 type mode = Direct | Cluster
