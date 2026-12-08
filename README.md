@@ -1,6 +1,6 @@
 # redis-eio
 
-A binary-safe Redis client for OCaml and Eio.
+A Redis client for OCaml in Eio.  Supports TLS and clusters.
 
 ## Usage
 
