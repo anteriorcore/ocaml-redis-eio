@@ -1,17 +1,3 @@
-(test
- (name my_test)
- (libraries
-  ; keep-sorted start
-  alcotest
-  core
-  core_unix
-  eio.mock
-  my_lib
-  ; keep-sorted end
-  )
- (preprocess
-  (pps ppx_let)))
-
-(cram
- (deps
-  %{bin:my-app}))
+(tests
+ (names commands_test cluster_test)
+ (libraries redis-eio eio_main))

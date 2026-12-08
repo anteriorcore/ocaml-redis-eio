@@ -1,4 +1,0 @@
-(executables
- (public_names my-app)
- (names main)
- (libraries my_lib))

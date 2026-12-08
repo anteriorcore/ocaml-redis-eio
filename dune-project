@@ -1,21 +1,21 @@
 (lang dune 3.24)
 
-(name my_app)
+(name redis-eio)
 
 (authors "Anterior <tech@anterior.com>")
 
-(license LICENSE)
-
 (package
- (name my_app)
+ (name redis-eio)
+ (synopsis "Pooled RESP3 Redis client for Eio")
  (depends
-  (ocaml
-   (>= 5.5.0))
+  (ocaml (>= 5.5.0))
   relocatable
-  ; keep-sorted start
-  (alcotest :with-test)
-  core
-  core_unix
-  eio_main
-  ; keep-sorted end
-  ))
+  ca-certs
+  domain-name
+  eio
+  (eio_main :with-test)
+  ipaddr
+  mirage-crypto-rng
+  tls
+  (tls-eio (>= 2.1.4))
+  x509))

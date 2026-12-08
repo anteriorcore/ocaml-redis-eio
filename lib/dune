@@ -1,10 +1,4 @@
 (library
- (name my_lib)
- (libraries
-  ; keep-sorted start
-  core
-  eio_main
-  ; keep-sorted end
-  )
- (preprocess
-  (pps ppx_jane)))
+ (name redis_eio)
+ (public_name redis-eio)
+ (libraries ca-certs domain-name eio ipaddr mirage-crypto-rng.unix tls tls-eio x509))
