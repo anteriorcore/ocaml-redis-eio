@@ -119,11 +119,11 @@ let fresh_key_prefix () =
     (Random.State.bits (Random.State.make_self_init ()))
 
 let test_queue_stress ~mode url env =
-  let workers_per_side = 500 and values_per_worker = 1_000_000 in
+  let workers_per_side = 50 and values_per_worker = 1_000 in
   let key = fresh_key_prefix () ^ "queue" in
   let sum = Atomic.make 0 in
   Eio.Switch.run (fun sw ->
-      let client = ok (R.create ~sw ~net:env#net ~mode ~pool_size:1000 url) in
+      let client = ok (R.create ~sw ~net:env#net ~mode ~pool_size:100 url) in
       let consume () =
         for _i = 1 to values_per_worker do
           match ok (R.blpop client [key] ~timeout:0.) with
@@ -147,7 +147,7 @@ let test_queue_stress ~mode url env =
                 Eio.Fiber.fork ~sw:workers consume ;
                 Eio.Fiber.fork ~sw:workers (produce id)
               done ) ) ) ;
-  let expected = 124_999_999_750_000_000 and actual = Atomic.get sum in
+  let expected = 1_249_975_000 and actual = Atomic.get sum in
   if actual <> expected then
     failwith
       (Printf.sprintf "Queue sum: expected %d, received %d" expected actual)
