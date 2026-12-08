@@ -27,7 +27,7 @@ Use `rediss://some.host.example:4321` for TLS. Supply `~authenticator` to config
 
 ## Connection pooling
 
-Operations transparently lease a connection from a connection pool until a result is received. The default pool size is eight connections per node. `with_client` closes the sockets when its callback returns or raises. Use `Redis_eio.create ~sw` to tie the client to an existing switch.
+Operations transparently lease a connection from a connection pool until a result is received. The default pool size is eight connections per node.
 
 ## Verification
 
