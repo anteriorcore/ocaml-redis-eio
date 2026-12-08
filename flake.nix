@@ -56,6 +56,15 @@
                 services.redis.r1 = {
                   enable = true;
                   bind = "127.0.0.1 -::1";
+                  extraConfig = ''
+                    loglevel verbose
+                  '';
+                };
+                settings.processes.redis-monitor = {
+                  command = ''
+                    ${pkgs.redis}/bin/redis-cli MONITOR
+                  '';
+                  depends_on.r1.condition = "process_healthy";
                 };
                 cli.options.no-server = true;
               };
