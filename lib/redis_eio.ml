@@ -72,10 +72,10 @@ type client_type = Normal | Master | Replica | Pubsub
 type client_list_filter = Type of client_type | Ids of int64 list
 
 let client_list ?filter client =
-  let* args =
+  let args =
     match filter with
     | None ->
-        Ok []
+        []
     | Some (Type kind) ->
         let name =
           match kind with
@@ -88,11 +88,9 @@ let client_list ?filter client =
           | Pubsub ->
               "PUBSUB"
         in
-        Ok ["TYPE"; name]
-    | Some (Ids []) ->
-        invalid "CLIENT LIST ID requires at least one client ID"
+        ["TYPE"; name]
     | Some (Ids ids) ->
-        Ok ("ID" :: List.map Int64.to_string ids)
+        "ID" :: List.map Int64.to_string ids
   in
   let* reply = command client ~keys:[] ("CLIENT" :: "LIST" :: args) in
   match reply with

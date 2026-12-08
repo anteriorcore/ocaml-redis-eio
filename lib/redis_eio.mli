@@ -42,7 +42,7 @@ type client_list_filter = Type of client_type | Ids of int64 list
 
 val client_list : ?filter:client_list_filter -> t -> string reply
 (** Returns the server's text listing, with one line per matching connection.
-    In cluster mode this queries the seed node. [Ids] requires a nonempty list. *)
+    In cluster mode this queries the seed node. Redis validates the ID list. *)
 
 val get : t -> string -> string option reply
 
