@@ -35,6 +35,10 @@ let pool_test env sw =
   Eio.Fiber.both
     (fun () ->
       let flow, r = accept () in
+      read r ["CLIENT"; "LIST"; "ID"; "42"; "9007199254740993"] ;
+      Eio.Flow.copy_string "$6\r\nid=42\n\r\n" flow ;
+      read r ["CLIENT"; "LIST"] ;
+      Eio.Flow.copy_string ":1\r\n" flow ;
       read r ["INCR"; "counter"] ;
       Eio.Flow.copy_string "-ERR not an integer\r\n" flow ;
       (* A server error ends the reply and leaves the connection usable. *)
@@ -53,6 +57,18 @@ let pool_test env sw =
       read r ["PING"] ;
       Eio.Flow.copy_string "+PONG\r\n" flow )
     (fun () ->
+      ( match R.client_list ~filter:(Ids []) client with
+      | Error (R.Error.Invalid_argument _) ->
+          ()
+      | _ ->
+          failwith "expected invalid empty client ID list" ) ;
+      expect "id=42\n"
+        (R.client_list ~filter:(Ids [42L; 9007199254740993L]) client) ;
+      ( match R.client_list client with
+      | Error (R.Error.Protocol _) ->
+          ()
+      | _ ->
+          failwith "expected CLIENT LIST protocol error" ) ;
       ( match R.incr client "counter" with
       | Error (R.Error.Server {code= "ERR"; _}) ->
           ()

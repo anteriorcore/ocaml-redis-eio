@@ -36,6 +36,14 @@ val create :
 
 val ping : ?message:string -> t -> string reply
 
+type client_type = Normal | Master | Replica | Pubsub
+
+type client_list_filter = Type of client_type | Ids of int64 list
+
+val client_list : ?filter:client_list_filter -> t -> string reply
+(** Returns the server's text listing, with one line per matching connection.
+    In cluster mode this queries the seed node. [Ids] requires a nonempty list. *)
+
 val get : t -> string -> string option reply
 
 val set : t -> string -> string -> unit reply

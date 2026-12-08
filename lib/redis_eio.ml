@@ -67,6 +67,40 @@ let llen client key = integer client ~keys:[key] "LLEN" [key]
 
 let invalid reason = Error (Error.Invalid_argument reason)
 
+type client_type = Normal | Master | Replica | Pubsub
+
+type client_list_filter = Type of client_type | Ids of int64 list
+
+let client_list ?filter client =
+  let* args =
+    match filter with
+    | None ->
+        Ok []
+    | Some (Type kind) ->
+        let name =
+          match kind with
+          | Normal ->
+              "NORMAL"
+          | Master ->
+              "MASTER"
+          | Replica ->
+              "REPLICA"
+          | Pubsub ->
+              "PUBSUB"
+        in
+        Ok ["TYPE"; name]
+    | Some (Ids []) ->
+        invalid "CLIENT LIST ID requires at least one client ID"
+    | Some (Ids ids) ->
+        Ok ("ID" :: List.map Int64.to_string ids)
+  in
+  let* reply = command client ~keys:[] ("CLIENT" :: "LIST" :: args) in
+  match reply with
+  | Resp.Verbatim ("txt", s) | Resp.Blob s ->
+      Ok s
+  | _ ->
+      unexpected "CLIENT LIST" "a text listing"
+
 let del client keys =
   if keys = [] then invalid "DEL requires at least one key"
   else integer client ~keys "DEL" keys
