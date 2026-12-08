@@ -49,3 +49,7 @@ To start a local redis server, run:
 ```sh
 nix run .#redis
 ```
+
+## License
+
+Licensed under GPLv3.  See LICENSE for details.

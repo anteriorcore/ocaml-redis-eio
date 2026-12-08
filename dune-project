@@ -4,6 +4,8 @@
 
 (authors "Anterior <tech@anterior.com>")
 
+(license GPL-3.0-or-later)
+
 (package
  (name redis-eio)
  (synopsis "Pooled RESP3 Redis client for Eio")
