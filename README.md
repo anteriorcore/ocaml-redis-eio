@@ -27,13 +27,9 @@ Use `~mode:Cluster` for clusters.
 
 Use `rediss://some.host.example:4321` for TLS. Supply `~authenticator` to configure private trust roots.
 
-## Commands and connections
+## Connection pooling
 
-The [public interface](lib/redis_eio.mli) includes all command signatures. Missing values and blocking-pop timeouts return `Ok None`. Redis integer replies use `int64`, and expiry commands return a boolean indicating whether Redis applied the expiry.
-
-Share a client across fibers within its switch. The default pool size is eight connections per node. A blocking pop holds one lease until it completes, so allow capacity for a producer if it uses the same client. When the pool is full, callers wait for a lease. The switch closes the sockets when it exits.
-
-Server, protocol, connection, TLS, and configuration errors use `result`. After a lost connection the server may already have applied the command. The client discards that socket and returns the error without replaying the request. Eio cancellation propagates after the interrupted lease is cleaned up.
+Operations transparently lease a connection from a connection pool until a result is received. The default pool size is eight connections per node. The switch closes the sockets when it exits.
 
 ## Verification
 
