@@ -48,15 +48,18 @@
               };
               programs.ocamlformat.enable = true;
             };
-            packages.default = pkgs.callPackage ./package.nix { inherit dune2nix; };
-            checks = {
-              default = config.packages.default;
-            }
-            // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-              integration = pkgs.callPackage ./test/integration/nixos.nix {
+            packages = {
+              default = pkgs.callPackage ./package.nix { inherit dune2nix; };
+              integration-tests = pkgs.callPackage ./test/integration/nixos.nix {
                 inherit (config.packages.default) installedTests;
                 flake-inputs = inputs;
               };
+            };
+            checks = {
+              inherit (config.packages) default;
+            }
+            // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              inherit (config.packages) integration-tests;
             };
           };
       };

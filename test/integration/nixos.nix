@@ -40,13 +40,11 @@ testers.runNixOSTest {
       };
     };
 
-  nodes.tester =
-    { nodes, ... }:
-    {
-      environment.systemPackages = [ installedTests ];
-      networking.hosts.${nodes.redis.networking.primaryIPAddress} = [ certs.domain ];
-      security.pki.certificateFiles = [ certs.ca.cert ];
-    };
+  nodes.tester = { nodes, ... }: {
+    environment.systemPackages = [ installedTests ];
+    networking.hosts.${nodes.redis.networking.primaryIPAddress} = [ certs.domain ];
+    security.pki.certificateFiles = [ certs.ca.cert ];
+  };
 
   testScript = ''
     start_all()
