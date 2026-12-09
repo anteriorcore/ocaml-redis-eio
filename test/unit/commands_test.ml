@@ -51,7 +51,7 @@ let accept ~sw listen () =
   Eio.Flow.copy_string "%1\r\n+proto\r\n:3\r\n" flow ;
   (flow, r)
 
-let run env sw =
+let commands env sw =
   let net = env#net in
   let listen, url = listen ~sw net in
   ( match
@@ -196,3 +196,5 @@ let disconnect env sw =
   expect_disconnected (Eio.Promise.await_exn queued) ;
   expect_disconnected (R.ping client) ;
   expect "PONG" (R.ping other)
+
+let run run_case = run_case commands ; run_case disconnect

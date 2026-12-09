@@ -19,18 +19,26 @@ let listen ~sw net =
   | _ ->
       failwith "expected TCP"
 
-let serve ~sw socket script =
+let serve ?blocked_request ~sw socket script =
   Eio.Fiber.fork ~sw (fun () ->
       let flow, _ = Eio.Net.accept ~sw socket in
       let reader = Eio.Buf_read.of_flow flow ~max_size:8192 in
+      let read command =
+        let expected = array (List.map blob command) in
+        let actual = Eio.Buf_read.take (String.length expected) reader in
+        if actual <> expected then
+          failwith (Printf.sprintf "expected %S, got %S" expected actual)
+      in
       List.iter
         (fun (command, reply) ->
-          let expected = array (List.map blob command) in
-          let actual = Eio.Buf_read.take (String.length expected) reader in
-          if actual <> expected then
-            failwith (Printf.sprintf "expected %S, got %S" expected actual) ;
+          read command ;
           Eio.Flow.copy_string reply flow )
         script ;
+      Option.iter
+        (fun (command, received) ->
+          read command ;
+          Eio.Promise.resolve received () )
+        blocked_request ;
       Eio.Buf_read.end_of_input reader )
 
 let ok = function
@@ -50,7 +58,22 @@ let failed_discovery env sw =
   | _ ->
       failwith "expected malformed cluster discovery to fail"
 
-let run env sw =
+let disconnect ~sw client key blocked =
+  let get () = Redis_eio.get client key in
+  let pending = Eio.Fiber.fork_promise ~sw get in
+  Eio.Promise.await blocked ;
+  Redis_eio.disconnect client ;
+  let expect_disconnected = function
+    | Error (Redis_eio.Error.Connection _) ->
+        ()
+    | _ ->
+        failwith "expected a disconnected cluster"
+  in
+  expect_disconnected (Eio.Promise.await_exn pending) ;
+  expect_disconnected (Redis_eio.ping client) ;
+  expect_disconnected (get ())
+
+let routing_and_disconnect env sw =
   let net = env#net in
   let seed, seed_port = listen ~sw net in
   let target, target_port = listen ~sw net in
@@ -76,7 +99,8 @@ let run env sw =
     ; ask
     ; ask
     ; (get, redirect "MOVED" target_port) ] ;
-  serve ~sw target
+  let blocked, signal_blocked = Eio.Promise.create () in
+  serve ~sw ~blocked_request:(get, signal_blocked) target
     ( [ hello
       ; (["GET"; "foo"], "_\r\n")
       ; ( ["DEL"; "foo"; a]
@@ -98,9 +122,8 @@ let run env sw =
   done ;
   assert (ok (Redis_eio.del client [a; b]) = 2L) ;
   assert (Redis_eio.get client a = Error (Redis_eio.Error.Too_many_redirects 5)) ;
-  Redis_eio.disconnect client ;
-  match Redis_eio.get client a with
-  | Error (Redis_eio.Error.Connection _) ->
-      ()
-  | _ ->
-      failwith "expected a disconnected cluster"
+  disconnect ~sw client a blocked
+
+let run run_case =
+  run_case failed_discovery ;
+  run_case routing_and_disconnect
