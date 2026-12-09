@@ -30,13 +30,25 @@ let serve ~sw socket script =
           if actual <> expected then
             failwith (Printf.sprintf "expected %S, got %S" expected actual) ;
           Eio.Flow.copy_string reply flow )
-        script )
+        script ;
+      Eio.Buf_read.end_of_input reader )
 
 let ok = function
   | Ok v ->
       v
   | Error e ->
       failwith (Redis_eio.Error.to_string e)
+
+let failed_discovery env sw =
+  let net = env#net in
+  let socket, port = listen ~sw net in
+  serve ~sw socket [hello; (["CLUSTER"; "SLOTS"], "+OK\r\n")] ;
+  let url = Printf.sprintf "redis://127.0.0.1:%d" port in
+  match Redis_eio.create ~sw ~net ~mode:Cluster url with
+  | Error (Redis_eio.Error.Protocol _) ->
+      ()
+  | _ ->
+      failwith "expected malformed cluster discovery to fail"
 
 let run env sw =
   let net = env#net in
@@ -85,4 +97,10 @@ let run env sw =
     assert (ok (Redis_eio.get client a) = Some "value")
   done ;
   assert (ok (Redis_eio.del client [a; b]) = 2L) ;
-  assert (Redis_eio.get client a = Error (Redis_eio.Error.Too_many_redirects 5))
+  assert (Redis_eio.get client a = Error (Redis_eio.Error.Too_many_redirects 5)) ;
+  Redis_eio.disconnect client ;
+  match Redis_eio.get client a with
+  | Error (Redis_eio.Error.Connection _) ->
+      ()
+  | _ ->
+      failwith "expected a disconnected cluster"

@@ -4,12 +4,21 @@ type flow = [Eio.Flow.two_way_ty | Eio.Resource.close_ty] Eio.Resource.t
 
 type connection = {flow: flow; reader: Eio.Buf_read.t}
 
-type factory =
-  {connect_to: Address.t -> (connection, Error.t) result; pool_size: int}
+type lifetime = {closing: unit Eio.Promise.t; disconnect: unit -> unit}
 
-type t = {address: Address.t; pool: (connection, Error.t) Result_pool.t}
+type factory =
+  { connect_to: Address.t -> (connection, Error.t) result
+  ; pool_size: int
+  ; lifetime: lifetime }
+
+type t =
+  { address: Address.t
+  ; pool: (connection, Error.t) Result_pool.t
+  ; lifetime: lifetime }
 
 let address t = t.address
+
+let disconnect t = t.lifetime.disconnect ()
 
 let ( let* ) = Result.bind
 
@@ -122,14 +131,39 @@ let open_connection ~sw ~net tls address =
       keep := true ;
       Ok conn )
 
+(* All endpoints of a client share this socket switch. The daemon releases it
+   on disconnect or when the caller's switch finishes. *)
+let connection_scope ~sw =
+  let ready, set_ready = Eio.Promise.create () in
+  let closing, request_close = Eio.Promise.create () in
+  let closed, set_closed = Eio.Promise.create () in
+  Eio.Switch.check sw ;
+  Eio.Fiber.fork_daemon ~sw (fun () ->
+      Fun.protect
+        ~finally:(fun () ->
+          ignore (Eio.Promise.try_resolve request_close ()) ;
+          Eio.Promise.resolve set_closed () )
+        (fun () ->
+          Eio.Switch.run ~name:"redis connections" (fun sockets ->
+              Eio.Promise.resolve set_ready sockets ;
+              Eio.Promise.await closing ) ) ;
+      `Stop_daemon ) ;
+  let disconnect () =
+    ignore (Eio.Promise.try_resolve request_close ()) ;
+    Eio.Cancel.protect (fun () -> Eio.Promise.await closed)
+  in
+  (Eio.Promise.await ready, {closing; disconnect})
+
 let make_factory ~sw ~net ~pool_size ~authenticator ~tls =
   let* config =
     if tls then Result.map Option.some (tls_config authenticator) else Ok None
   in
-  Ok {connect_to= open_connection ~sw ~net config; pool_size}
+  let sw, lifetime = connection_scope ~sw in
+  Ok {connect_to= open_connection ~sw ~net config; pool_size; lifetime}
 
 let create factory address =
   { address
+  ; lifetime= factory.lifetime
   ; pool=
       Result_pool.create
         ~dispose:(fun c -> Eio.Resource.close c.flow)
@@ -152,9 +186,17 @@ let send conn ~asking args =
 let reuse = function Ok _ | Error (Error.Server _) -> true | Error _ -> false
 
 let execute t ?(asking = false) args =
-  guard network_error
-  @@ fun () ->
-  Result_pool.use t.pool
-  @@ fun conn ->
-  let result = send conn ~asking args in
-  (reuse result, result)
+  let disconnected = Error (Error.Connection "client is disconnected") in
+  if Eio.Promise.is_resolved t.lifetime.closing then disconnected
+  else
+    Eio.Fiber.first
+      (fun () ->
+        guard network_error
+        @@ fun () ->
+        Result_pool.use t.pool
+        @@ fun conn ->
+        let result = send conn ~asking args in
+        (reuse result, result) )
+      (fun () ->
+        Eio.Promise.await t.lifetime.closing ;
+        disconnected )

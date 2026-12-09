@@ -29,8 +29,7 @@ let check_client_listing = function
   | _ ->
       failwith "expected two clients in server order"
 
-let run env sw =
-  let net = env#net in
+let listen ~sw net =
   let listen =
     Eio.Net.listen net ~sw ~backlog:5 (`Tcp (Eio.Net.Ipaddr.V4.loopback, 0))
   in
@@ -41,7 +40,20 @@ let run env sw =
     | _ ->
         assert false
   in
-  let url = Printf.sprintf "redis://127.0.0.1:%d" port in
+  (listen, Printf.sprintf "redis://127.0.0.1:%d" port)
+
+let read r args = Eio.Buf_read.string (request args) r
+
+let accept ~sw listen () =
+  let flow, _ = Eio.Net.accept ~sw listen in
+  let r = Eio.Buf_read.of_flow ~max_size:1024 flow in
+  read r ["HELLO"; "3"] ;
+  Eio.Flow.copy_string "%1\r\n+proto\r\n:3\r\n" flow ;
+  (flow, r)
+
+let run env sw =
+  let net = env#net in
+  let listen, url = listen ~sw net in
   ( match
       R.with_client ~net ~mode:Direct ~pool_size:0 url (fun _ -> assert false)
     with
@@ -50,14 +62,7 @@ let run env sw =
   | _ ->
       failwith "expected invalid pool size" ) ;
   let blocked, signal_blocked = Eio.Promise.create () in
-  let read r args = Eio.Buf_read.string (request args) r in
-  let accept () =
-    let flow, _ = Eio.Net.accept ~sw listen in
-    let r = Eio.Buf_read.of_flow ~max_size:1024 flow in
-    read r ["HELLO"; "3"] ;
-    Eio.Flow.copy_string "%1\r\n+proto\r\n:3\r\n" flow ;
-    (flow, r)
-  in
+  let accept = accept ~sw listen in
   Eio.Fiber.both
     (fun () ->
       let flow, r = accept () in
@@ -159,3 +164,35 @@ let run env sw =
       | _ ->
           failwith "expected lost connection" ) ;
       R.ping client )
+
+let disconnect env sw =
+  let net = env#net in
+  let listen, url = listen ~sw net in
+  let create () = ok (R.create ~sw ~net ~mode:Direct ~pool_size:1 url) in
+  let client = create () and other = create () in
+  let blocked, signal_blocked = Eio.Promise.create () in
+  Eio.Fiber.fork ~sw (fun () ->
+      let _, r = accept ~sw listen () in
+      read r ["BLPOP"; "queue"; "0"] ;
+      Eio.Promise.resolve signal_blocked () ;
+      Eio.Buf_read.end_of_input r ;
+      let flow, r = accept ~sw listen () in
+      read r ["PING"] ;
+      Eio.Flow.copy_string "+PONG\r\n" flow ) ;
+  let expect_disconnected = function
+    | Error (R.Error.Connection _) ->
+        ()
+    | _ ->
+        failwith "expected a disconnected client"
+  in
+  let pop =
+    Eio.Fiber.fork_promise ~sw (fun () -> R.blpop client ["queue"] ~timeout:0.)
+  in
+  Eio.Promise.await blocked ;
+  let queued = Eio.Fiber.fork_promise ~sw (fun () -> R.ping client) in
+  R.disconnect client ;
+  R.disconnect client ;
+  expect_disconnected (Eio.Promise.await_exn pop) ;
+  expect_disconnected (Eio.Promise.await_exn queued) ;
+  expect_disconnected (R.ping client) ;
+  expect "PONG" (R.ping other)

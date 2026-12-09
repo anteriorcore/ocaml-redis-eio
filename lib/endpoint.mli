@@ -16,4 +16,6 @@ val create : factory -> Address.t -> t
 
 val address : t -> Address.t
 
+val disconnect : t -> unit
+
 val execute : t -> ?asking:bool -> string list -> (Resp.t, Error.t) result

@@ -19,8 +19,9 @@ val create :
 (** [create ~sw ~net ~mode url] accepts redis:// and rediss:// URLs.
     [pool_size] bounds the number of connections to each node. Direct mode
     opens connections on demand. Cluster mode also discovers slots at creation.
-    [sw] owns the sockets and must outlive all calls. TLS uses the system trust
-    store by default. Eio fiber cancellation propagates to the calling scope. *)
+    Call [create] in the domain that owns [sw]. The sockets close when [sw]
+    finishes or when {!disconnect} is called. TLS uses the system trust store
+    by default. Eio fiber cancellation propagates to the calling scope. *)
 
 val with_client :
      net:_ Eio.Net.t

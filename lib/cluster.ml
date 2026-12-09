@@ -89,13 +89,12 @@ let load_slots t ranges =
   in
   add_ranges ranges
 
-let create factory address =
-  let seed = Endpoint.create factory address in
+let discover factory seed =
   let* reply = Endpoint.execute seed ["CLUSTER"; "SLOTS"] in
   match reply with
   | Resp.Array ranges ->
       let endpoints = Hashtbl.create 4 in
-      Hashtbl.add endpoints address seed ;
+      Hashtbl.add endpoints (Endpoint.address seed) seed ;
       let t =
         { seed
         ; factory
@@ -107,6 +106,18 @@ let create factory address =
       Ok t
   | _ ->
       topology_error "expected an array of slot ranges"
+
+let create factory address =
+  let seed = Endpoint.create factory address in
+  match discover factory seed with
+  | Ok _ as result ->
+      result
+  | Error _ as result ->
+      Endpoint.disconnect seed ; result
+  | exception exn ->
+      Endpoint.disconnect seed ; raise exn
+
+let disconnect t = Endpoint.disconnect t.seed
 
 let decimal s =
   if s <> "" && String.for_all (fun c -> c >= '0' && c <= '9') s then
