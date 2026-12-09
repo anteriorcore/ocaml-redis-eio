@@ -9,10 +9,7 @@ type connection = {flow: flow; reader: Eio.Buf_read.t}
 type config =
   {connect_to: address -> (connection, Error.t) result; pool_size: int}
 
-type t =
-  { address: address
-  ; connect: unit -> (connection, Error.t) result
-  ; pool: connection option ref Eio.Pool.t }
+type t = {address: address; pool: (connection, Error.t) Result_pool.t}
 
 let address t = t.address
 
@@ -202,8 +199,11 @@ let config_of_url ~sw ~net ?(pool_size = 8) ?authenticator url =
 
 let create config address =
   { address
-  ; connect= (fun () -> config.connect_to address)
-  ; pool= Eio.Pool.create config.pool_size (fun () -> ref None) }
+  ; pool=
+      Result_pool.create
+        ~dispose:(fun c -> Eio.Resource.close c.flow)
+        config.pool_size
+        (fun () -> config.connect_to address) }
 
 let send conn ~asking args =
   let* () =
@@ -218,23 +218,12 @@ let send conn ~asking args =
   in
   exchange conn args
 
+let reuse = function Ok _ | Error (Error.Server _) -> true | Error _ -> false
+
 let execute t ?(asking = false) args =
   guard network_error
   @@ fun () ->
-  Eio.Pool.use t.pool
-  @@ fun slot ->
-  let* conn = match !slot with Some c -> Ok c | None -> t.connect () in
-  (* A partially written request or unread response makes reuse unsafe.
-     Restore the socket only after consuming a complete command reply. *)
-  slot := None ;
-  Fun.protect
-    ~finally:(fun () ->
-      if Option.is_none !slot then Eio.Resource.close conn.flow )
-    (fun () ->
-      let result = send conn ~asking args in
-      ( match result with
-      | Ok _ | Error (Error.Server _) ->
-          slot := Some conn
-      | Error _ ->
-          () ) ;
-      result )
+  Result_pool.use t.pool
+  @@ fun conn ->
+  let result = send conn ~asking args in
+  (reuse result, result)
