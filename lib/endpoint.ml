@@ -1,15 +1,13 @@
 open Redis_eio_private
 
-type address = {host: string; port: int}
-
 type flow = [Eio.Flow.two_way_ty | Eio.Resource.close_ty] Eio.Resource.t
 
 type connection = {flow: flow; reader: Eio.Buf_read.t}
 
-type config =
-  {connect_to: address -> (connection, Error.t) result; pool_size: int}
+type factory =
+  {connect_to: Address.t -> (connection, Error.t) result; pool_size: int}
 
-type t = {address: address; pool: (connection, Error.t) Result_pool.t}
+type t = {address: Address.t; pool: (connection, Error.t) Result_pool.t}
 
 let address t = t.address
 
@@ -30,70 +28,7 @@ let guard classify f =
   | exn ->
       Error (classify exn)
 
-let invalid_url reason = Error (Error.Invalid_url reason)
-
 let dns_name host = Result.bind (Domain_name.of_string host) Domain_name.host
-
-let parse_url url =
-  let* uri =
-    try Ok (Uri.of_string url) with Failure _ -> invalid_url "invalid URI"
-  in
-  let* tls =
-    match Uri.scheme uri with
-    | Some "redis" ->
-        Ok false
-    | Some "rediss" ->
-        Ok true
-    | _ ->
-        invalid_url "expected a redis:// or rediss:// URL"
-  in
-  let host = Uri.host_with_default ~default:"" uri in
-  let port = Option.value (Uri.port uri) ~default:6379 in
-  if host = "" then invalid_url "expected a hostname"
-  else if port < 1 || port > 65535 then
-    invalid_url "expected a TCP port between 1 and 65535"
-  else if
-    Uri.userinfo uri <> None
-    || Uri.verbatim_query uri <> None
-    || Uri.fragment uri <> None
-    || not (List.mem (Uri.path uri) [""; "/"])
-  then invalid_url "expected only a hostname and optional port"
-  else Ok (tls, {host; port})
-
-let is_invalid_url = function Error (Error.Invalid_url _) -> true | _ -> false
-
-let%test "redis://localhost" =
-  parse_url "redis://localhost" = Ok (false, {host= "localhost"; port= 6379})
-
-let%test "redis://localhost:" =
-  parse_url "redis://localhost:" = Ok (false, {host= "localhost"; port= 6379})
-
-let%test "redis://127.0.0.1:1234" =
-  parse_url "redis://127.0.0.1:1234"
-  = Ok (false, {host= "127.0.0.1"; port= 1234})
-
-let%test "rediss://[2001:db8::1]:65535/" =
-  parse_url "rediss://[2001:db8::1]:65535/"
-  = Ok (true, {host= "2001:db8::1"; port= 65535})
-
-let%test "http://localhost" = parse_url "http://localhost" |> is_invalid_url
-
-let%test "redis://" = parse_url "redis://" |> is_invalid_url
-
-let%test "redis://localhost:0" =
-  parse_url "redis://localhost:0" |> is_invalid_url
-
-let%test "redis://localhost:65536" =
-  parse_url "redis://localhost:65536" |> is_invalid_url
-
-let%test "redis://host/db" = parse_url "redis://host/db" |> is_invalid_url
-
-let%test "redis://user@host" = parse_url "redis://user@host" |> is_invalid_url
-
-let%test "redis://host?db=1" = parse_url "redis://host?db=1" |> is_invalid_url
-
-let%test "redis://host#fragment" =
-  parse_url "redis://host#fragment" |> is_invalid_url
 
 let tls_config authenticator =
   guard tls_error
@@ -114,7 +49,7 @@ let tls_config authenticator =
 let open_tcp ~sw ~net address =
   let addresses =
     Eio.Net.getaddrinfo_stream
-      ~service:(string_of_int address.port)
+      ~service:(string_of_int address.Address.port)
       net address.host
   in
   let rec connect = function
@@ -187,23 +122,19 @@ let open_connection ~sw ~net tls address =
       keep := true ;
       Ok conn )
 
-let config_of_url ~sw ~net ?(pool_size = 8) ?authenticator url =
-  if pool_size <= 0 then
-    Error (Error.Invalid_argument "pool_size must be positive")
-  else
-    let* tls, address = parse_url url in
-    let* config =
-      if tls then Result.map Option.some (tls_config authenticator) else Ok None
-    in
-    Ok ({connect_to= open_connection ~sw ~net config; pool_size}, address)
+let make_factory ~sw ~net ~pool_size ~authenticator ~tls =
+  let* config =
+    if tls then Result.map Option.some (tls_config authenticator) else Ok None
+  in
+  Ok {connect_to= open_connection ~sw ~net config; pool_size}
 
-let create config address =
+let create factory address =
   { address
   ; pool=
       Result_pool.create
         ~dispose:(fun c -> Eio.Resource.close c.flow)
-        config.pool_size
-        (fun () -> config.connect_to address) }
+        factory.pool_size
+        (fun () -> factory.connect_to address) }
 
 let send conn ~asking args =
   let* () =

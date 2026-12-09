@@ -2,7 +2,7 @@ open Redis_eio_private
 
 type t
 
-val create : Endpoint.config -> Endpoint.address -> (t, Error.t) result
+val create : Endpoint.factory -> Address.t -> (t, Error.t) result
 (** Discover primary nodes using CLUSTER SLOTS on the seed connection. *)
 
 val execute : t -> keys:string list -> string list -> (Resp.t, Error.t) result

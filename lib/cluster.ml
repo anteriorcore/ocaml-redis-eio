@@ -28,8 +28,8 @@ let key_slot key =
 
 type t =
   { seed: Endpoint.t
-  ; config: Endpoint.config
-  ; endpoints: (Endpoint.address, Endpoint.t) Hashtbl.t
+  ; factory: Endpoint.factory
+  ; endpoints: (Address.t, Endpoint.t) Hashtbl.t
   ; mutex: Eio.Mutex.t
   ; slots: Endpoint.t option Atomic.t array }
 
@@ -39,7 +39,7 @@ let endpoint_for t address =
       | Some endpoint ->
           endpoint
       | None ->
-          let endpoint = Endpoint.create t.config address in
+          let endpoint = Endpoint.create t.factory address in
           Hashtbl.add t.endpoints address endpoint ;
           endpoint )
 
@@ -48,7 +48,7 @@ let topology_error message =
 
 let node_host ~source = function
   | Resp.Null | Resp.Simple "" | Resp.Blob "" ->
-      Ok source.Endpoint.host
+      Ok source.Address.host
   | Resp.Blob "?" | Resp.Simple "?" ->
       topology_error "unknown primary endpoint"
   | Resp.Blob host | Resp.Simple host ->
@@ -72,7 +72,7 @@ let load_slots t ranges =
            && port > 0L && port <= 65535L ->
         let* host = node_host ~source host in
         let owner =
-          Some (endpoint_for t {Endpoint.host; port= Int64.to_int port})
+          Some (endpoint_for t {Address.host; port= Int64.to_int port})
         in
         let stop = Int64.to_int last in
         let rec fill i =
@@ -89,8 +89,8 @@ let load_slots t ranges =
   in
   add_ranges ranges
 
-let create config address =
-  let seed = Endpoint.create config address in
+let create factory address =
+  let seed = Endpoint.create factory address in
   let* reply = Endpoint.execute seed ["CLUSTER"; "SLOTS"] in
   match reply with
   | Resp.Array ranges ->
@@ -98,7 +98,7 @@ let create config address =
       Hashtbl.add endpoints address seed ;
       let t =
         { seed
-        ; config
+        ; factory
         ; endpoints
         ; mutex= Eio.Mutex.create ()
         ; slots= Array.init slot_count (fun _ -> Atomic.make None) }
@@ -129,13 +129,13 @@ let redirect_target ~source address =
       | Some port when port > 0 && port <= 65535 ->
           let host = String.sub address 0 colon in
           let length = String.length host in
-          if host = "" then Ok {source with Endpoint.port}
+          if host = "" then Ok {source with Address.port}
           else if length > 2 && host.[0] = '[' && host.[length - 1] = ']' then
-            Ok {Endpoint.host= String.sub host 1 (length - 2); port}
+            Ok {Address.host= String.sub host 1 (length - 2); port}
           else if
             String.contains host '[' || String.contains host ']' || host = "?"
           then redirect_error
-          else Ok {Endpoint.host; port}
+          else Ok {Address.host; port}
       | _ ->
           redirect_error )
 
